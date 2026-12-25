@@ -1,8 +1,15 @@
 [tools]
 node = "latest"
 pnpm = "latest"
+# Builds the @structuredmerge/core napi binding (see the core-binding task).
+rust = "stable"
+
+[tasks.core-binding]
+description = "Build @structuredmerge/core from workspace-scripts/core-revision (or $STRUCTUREDMERGE_CORE_DEV)"
+run = "node workspace-scripts/build_core_binding.mjs"
 
 [tasks.install]
+depends = ["core-binding"]
 run = "pnpm install"
 
 [tasks.format]

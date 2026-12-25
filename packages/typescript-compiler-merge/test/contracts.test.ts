@@ -16,13 +16,15 @@ describe('typescript-compiler-merge contracts', () => {
     expect(packageName).toBe('@structuredmerge/typescript-compiler-merge');
     expect(backendId).toBe('typescript-compiler');
     expect(availableTypeScriptBackends()).toEqual(['typescript-compiler']);
+    // The compiler provider covers .ts only (shared fixtures slice-273/274).
     expect(typeScriptBackendFeatureProfile()).toEqual({
       ...typeScriptFeatureProfile(),
+      supportedDialects: ['typescript'],
       backend: 'typescript-compiler',
       backendRef: { id: 'typescript-compiler', family: 'native' }
     });
     expect(typeScriptPlanContext()).toEqual({
-      familyProfile: typeScriptFeatureProfile(),
+      familyProfile: { ...typeScriptFeatureProfile(), supportedDialects: ['typescript'] },
       featureProfile: {
         backend: 'typescript-compiler',
         supportsDialects: true,

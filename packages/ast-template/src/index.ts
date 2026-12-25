@@ -459,8 +459,7 @@ export interface SessionDiagnosticsReport {
 export const SESSION_DIAGNOSTICS_TRANSPORT_VERSION = 1;
 
 export type SessionDiagnosticsTransportImportErrorCategory =
-  | 'kind_mismatch'
-  | 'unsupported_version';
+  'kind_mismatch' | 'unsupported_version';
 
 export interface SessionDiagnosticsTransportImportError {
   readonly category: SessionDiagnosticsTransportImportErrorCategory;
@@ -656,8 +655,7 @@ export interface SessionRunnerRequest {
 export const SESSION_RUNNER_REQUEST_TRANSPORT_VERSION = 1;
 
 export type SessionRunnerRequestTransportImportErrorCategory =
-  | 'kind_mismatch'
-  | 'unsupported_version';
+  'kind_mismatch' | 'unsupported_version';
 
 export interface SessionRunnerRequestTransportImportError {
   readonly category: SessionRunnerRequestTransportImportErrorCategory;
@@ -744,8 +742,7 @@ export interface SessionRunnerPayload {
 export const SESSION_RUNNER_PAYLOAD_TRANSPORT_VERSION = 1;
 
 export type SessionRunnerPayloadTransportImportErrorCategory =
-  | 'kind_mismatch'
-  | 'unsupported_version';
+  'kind_mismatch' | 'unsupported_version';
 
 export interface SessionRunnerPayloadTransportImportError {
   readonly category: SessionRunnerPayloadTransportImportErrorCategory;
@@ -1031,8 +1028,7 @@ export interface SessionCommandPayload {
 export const SESSION_COMMAND_PAYLOAD_TRANSPORT_VERSION = 1;
 
 export type SessionCommandPayloadTransportImportErrorCategory =
-  | 'kind_mismatch'
-  | 'unsupported_version';
+  'kind_mismatch' | 'unsupported_version';
 
 export interface SessionCommandPayloadTransportImportError {
   readonly category: SessionCommandPayloadTransportImportErrorCategory;

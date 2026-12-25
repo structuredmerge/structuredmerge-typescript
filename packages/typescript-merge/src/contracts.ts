@@ -1,10 +1,11 @@
-import type {
-  ConformanceFeatureProfileView,
-  ConformanceFamilyPlanContext,
-  FamilyFeatureProfile,
-  MergeResult,
-  ParseResult,
-  PolicyReference
+import {
+  coreFamilyProfile,
+  type ConformanceFeatureProfileView,
+  type ConformanceFamilyPlanContext,
+  type FamilyFeatureProfile,
+  type MergeResult,
+  type ParseResult,
+  type PolicyReference
 } from '@structuredmerge/ast-merge';
 import {
   KREUZBERG_LANGUAGE_PACK_BACKEND,
@@ -17,7 +18,7 @@ import {
   type ProcessSpan
 } from '@structuredmerge/tree-haver';
 
-export type TypeScriptDialect = 'typescript';
+export type TypeScriptDialect = 'typescript' | 'tsx';
 export type TypeScriptBackend = 'kreuzberg-language-pack';
 export type TypeScriptOwnerKind = 'import' | 'declaration';
 
@@ -76,12 +77,13 @@ const destinationWinsArrayPolicy: PolicyReference = {
   name: 'destination_wins_array'
 };
 
-function typeScriptParseRequest(source: string): ParserRequest {
-  return { source, language: 'typescript', dialect: 'typescript' };
+// The dialect selects the tree-sitter grammar: `tsx` adds JSX syntax.
+function typeScriptParseRequest(source: string, dialect: TypeScriptDialect): ParserRequest {
+  return { source, language: dialect, dialect };
 }
 
-function typeScriptProcessRequest(source: string): ProcessRequest {
-  return { source, language: 'typescript' };
+function typeScriptProcessRequest(source: string, dialect: TypeScriptDialect): ProcessRequest {
+  return { source, language: dialect };
 }
 
 function sliceSpan(source: string, span: ProcessSpan): string {
@@ -101,12 +103,16 @@ function importText(source: string, span: ProcessSpan): string {
   return `${sliceSpan(source, span)}\n`;
 }
 
-function analyzeTypeScriptModule(source: string): ParseResult<TypeScriptAnalysis> {
-  return analyzeTypeScriptModuleWithBackend(source, 'kreuzberg-language-pack');
+function analyzeTypeScriptModule(
+  source: string,
+  dialect: TypeScriptDialect
+): ParseResult<TypeScriptAnalysis> {
+  return analyzeTypeScriptModuleWithBackend(source, dialect, 'kreuzberg-language-pack');
 }
 
 function analyzeTypeScriptModuleWithBackend(
   source: string,
+  dialect: TypeScriptDialect,
   backend: TypeScriptBackend
 ): ParseResult<TypeScriptAnalysis> {
   if (backend !== 'kreuzberg-language-pack') {
@@ -122,12 +128,12 @@ function analyzeTypeScriptModuleWithBackend(
     };
   }
 
-  const parsed = parseWithLanguagePack(typeScriptParseRequest(source));
+  const parsed = parseWithLanguagePack(typeScriptParseRequest(source, dialect));
   if (!parsed.ok) {
     return { ok: false, diagnostics: parsed.diagnostics };
   }
 
-  const processed = processWithLanguagePack(typeScriptProcessRequest(source));
+  const processed = processWithLanguagePack(typeScriptProcessRequest(source, dialect));
   if (!processed.ok || !processed.analysis) {
     return { ok: false, diagnostics: processed.diagnostics };
   }
@@ -161,7 +167,7 @@ function analyzeTypeScriptModuleWithBackend(
     diagnostics: [],
     analysis: {
       kind: 'typescript',
-      dialect: 'typescript',
+      dialect,
       source,
       owners: [
         ...imports.map((item) => ({
@@ -182,10 +188,13 @@ function analyzeTypeScriptModuleWithBackend(
   };
 }
 
+/** Dialects follow the Rust kernel's TypeScript profile (typescript, tsx). */
 export function typeScriptFeatureProfile(): TypeScriptFeatureProfile {
   return {
     family: 'typescript',
-    supportedDialects: ['typescript'],
+    supportedDialects: (coreFamilyProfile('typescript')?.dialects ?? [
+      'typescript'
+    ]) as TypeScriptDialect[],
     supportedPolicies: [destinationWinsArrayPolicy]
   };
 }
@@ -219,8 +228,7 @@ export function parseTypeScript(
   source: string,
   dialect: TypeScriptDialect
 ): ParseResult<TypeScriptAnalysis> {
-  void dialect;
-  return analyzeTypeScriptModule(source);
+  return analyzeTypeScriptModule(source, dialect);
 }
 
 export function typeScriptBackends(): readonly TypeScriptBackend[] {
@@ -232,8 +240,7 @@ export function parseTypeScriptWithBackend(
   dialect: TypeScriptDialect,
   backend: TypeScriptBackend
 ): ParseResult<TypeScriptAnalysis> {
-  void dialect;
-  return analyzeTypeScriptModuleWithBackend(source, backend);
+  return analyzeTypeScriptModuleWithBackend(source, dialect, backend);
 }
 
 export function matchTypeScriptOwners(

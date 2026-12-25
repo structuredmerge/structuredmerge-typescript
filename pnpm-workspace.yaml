@@ -1,2 +1,8 @@
 packages:
   - packages/*
+allowBuilds:
+  esbuild: true
+# @structuredmerge/core is not published yet. workspace-scripts/build_core_binding.mjs
+# builds it from the pinned core commit and links it here.
+overrides:
+  '@structuredmerge/core': link:./vendor/structuredmerge-core-node

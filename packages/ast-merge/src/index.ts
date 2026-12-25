@@ -674,3 +674,20 @@ export {
   promotionProfileTypeScriptImportDeclarations,
   validateLanguageBackendProfile
 } from './contracts';
+
+export {
+  coreAnalysisOwners,
+  coreBinding,
+  coreDiagnostics,
+  coreFamilyProfile,
+  coreMergeFailureDiagnostics,
+  coreParseLimits,
+  executeCoreOperation
+} from './core-host';
+export type {
+  CoreFamilyProfile,
+  CoreOperation,
+  CoreOperationRequest,
+  CoreOwnerRecord,
+  CoreParserBackend
+} from './core-host';

@@ -74,7 +74,8 @@ describe('yaml-merge', () => {
 
     expect(result.ok).toBe(true);
     expect(result.output).toBe(
-      'title: "Structured Merge"\npackage:\n  name: structuredmerge\n  tags:\n    - destination\n  version: 0.2.0\n  meta:\n    enabled: false\n    authors:\n      - pb\n    release: true\n'
+      // Plain scalars stay plain, as in shared fixture yaml/slice-99-merge.
+      'title: Structured Merge\npackage:\n  name: structuredmerge\n  tags:\n    - destination\n  version: 0.2.0\n  meta:\n    enabled: false\n    authors:\n      - pb\n    release: true\n'
     );
     expect(result.policies).toEqual([{ surface: 'array', name: 'destination_wins_array' }]);
   });

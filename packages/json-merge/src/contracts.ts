@@ -1,18 +1,17 @@
+import type { AnalysisHandle, ParserAdapter, ParserRequest } from '@structuredmerge/tree-haver';
 import {
-  parseWithLanguagePack,
-  type AnalysisHandle,
-  type ParserAdapter,
-  type ParserRequest
-} from '@structuredmerge/tree-haver';
-import type {
-  Diagnostic,
-  FamilyFeatureProfile,
-  MergeResult,
-  ParseResult,
-  PolicyReference
+  coreDiagnostics,
+  coreFamilyProfile,
+  coreMergeFailureDiagnostics,
+  executeCoreOperation,
+  type Diagnostic,
+  type FamilyFeatureProfile,
+  type MergeResult,
+  type ParseResult,
+  type PolicyReference
 } from '@structuredmerge/ast-merge';
 
-export type JsonDialect = 'json' | 'jsonc';
+export type JsonDialect = 'json' | 'jsonc' | 'json5';
 export type JsonRootKind = 'object' | 'array' | 'scalar';
 export type JsonOwnerKind = 'member' | 'element';
 
@@ -75,46 +74,51 @@ const destinationWinsArrayPolicy: PolicyReference = {
   name: 'destination_wins_array'
 };
 
-const trailingCommaFallbackPolicy: PolicyReference = {
-  surface: 'fallback',
-  name: 'trailing_comma_destination_fallback'
-};
+// Strict JSON uses the json grammar; JSONC and JSON5 use the json5 grammar,
+// matching the Ruby typed core provider.
+function coreParserLanguage(dialect: JsonDialect): string {
+  return dialect === 'json' ? 'json' : 'json5';
+}
 
+/** Dialects come from the Rust kernel's JSON profile, which performs the merges. */
 export function jsonFeatureProfile(): JsonFeatureProfile {
   return {
     family: 'json',
-    supportedDialects: ['json', 'jsonc'],
-    supportedPolicies: [destinationWinsArrayPolicy, trailingCommaFallbackPolicy]
+    supportedDialects: (coreFamilyProfile('json')?.dialects ?? ['json']) as JsonDialect[],
+    supportedPolicies: [destinationWinsArrayPolicy]
   };
 }
 
+/**
+ * Validates the source with the kernel's tree-sitter-language-pack parser, then
+ * reports the portable owner analysis.
+ */
 export function parseJsonWithLanguagePack(
   source: string,
   dialect: JsonDialect
 ): ParseResult<JsonAnalysis> {
-  if (dialect !== 'json') {
+  const result = executeCoreOperation({
+    family: 'json',
+    dialect,
+    operation: 'analyze',
+    sources: { source },
+    parserLanguage: coreParserLanguage(dialect)
+  });
+  if (!result.ok) {
     return {
       ok: false,
-      diagnostics: [
-        {
-          severity: 'error',
-          category: 'unsupported_feature',
-          message:
-            'tree-sitter-language-pack json parsing currently supports only the json dialect.'
-        }
-      ]
+      diagnostics: coreDiagnostics(result).map((diagnostic) =>
+        diagnostic.category === 'parse_error'
+          ? {
+              ...diagnostic,
+              message: `tree-sitter-language-pack reported syntax errors for ${dialect}.`
+            }
+          : diagnostic
+      )
     };
   }
 
-  const backendResult = parseWithLanguagePack(jsonParseRequest(source, dialect));
-  if (!backendResult.ok) {
-    return {
-      ok: false,
-      diagnostics: backendResult.diagnostics
-    };
-  }
-
-  return parseJson(source, dialect);
+  return parseJson(source, dialect === 'json5' ? 'jsonc' : dialect);
 }
 
 export function jsonParseRequest(source: string, dialect: JsonDialect): ParserRequest {
@@ -261,97 +265,6 @@ function parseError(message: string): Diagnostic {
   };
 }
 
-function destinationParseError(message: string): Diagnostic {
-  return {
-    severity: 'error',
-    category: 'destination_parse_error',
-    message
-  };
-}
-
-function fallbackApplied(message: string): Diagnostic {
-  return {
-    severity: 'warning',
-    category: 'fallback_applied',
-    message
-  };
-}
-
-function stripTrailingCommas(source: string): string {
-  let result = '';
-  let inString = false;
-  let inLineComment = false;
-  let inBlockComment = false;
-  let escaped = false;
-
-  for (let i = 0; i < source.length; i += 1) {
-    const char = source[i];
-    const next = source[i + 1];
-
-    if (inLineComment) {
-      result += char;
-      if (char === '\n') inLineComment = false;
-      continue;
-    }
-
-    if (inBlockComment) {
-      result += char;
-      if (char === '*' && next === '/') {
-        result += next;
-        inBlockComment = false;
-        i += 1;
-      }
-      continue;
-    }
-
-    if (inString) {
-      result += char;
-      if (escaped) {
-        escaped = false;
-        continue;
-      }
-      if (char === '\\') {
-        escaped = true;
-        continue;
-      }
-      if (char === '"') inString = false;
-      continue;
-    }
-
-    if (char === '"') {
-      inString = true;
-      result += char;
-      continue;
-    }
-
-    if (char === '/' && next === '/') {
-      inLineComment = true;
-      result += char;
-      result += next;
-      i += 1;
-      continue;
-    }
-
-    if (char === '/' && next === '*') {
-      inBlockComment = true;
-      result += char;
-      result += next;
-      i += 1;
-      continue;
-    }
-
-    if (char === ',') {
-      let j = i + 1;
-      while (j < source.length && /\s/.test(source[j])) j += 1;
-      if (source[j] === ']' || source[j] === '}') continue;
-    }
-
-    result += char;
-  }
-
-  return result;
-}
-
 function escapePointerSegment(segment: string): string {
   return segment.replace(/~/g, '~0').replace(/\//g, '~1');
 }
@@ -446,133 +359,30 @@ export function matchJsonOwners(
   };
 }
 
-function parseNormalizedJson(
-  source: string,
-  dialect: JsonDialect,
-  diagnosticFactory: (message: string) => Diagnostic
-): unknown {
-  const result = parseJson(source, dialect);
-  if (!result.ok || !result.analysis) {
-    throw diagnosticFactory(result.diagnostics[0]?.message ?? 'JSON parse failed.');
-  }
-  try {
-    return JSON.parse(result.analysis.normalizedSource) as unknown;
-  } catch (error) {
-    throw diagnosticFactory(error instanceof Error ? error.message : 'JSON parse failed.');
-  }
-}
-
-function mergeValues(template: unknown, destination: unknown): unknown {
-  if (Array.isArray(template) && Array.isArray(destination)) {
-    return destination;
-  }
-
-  if (
-    template &&
-    destination &&
-    typeof template === 'object' &&
-    typeof destination === 'object' &&
-    !Array.isArray(template) &&
-    !Array.isArray(destination)
-  ) {
-    const merged: Record<string, unknown> = {};
-    const templateRecord = template as Record<string, unknown>;
-    const destinationRecord = destination as Record<string, unknown>;
-    const keys = [
-      ...Object.keys(templateRecord),
-      ...Object.keys(destinationRecord).filter((key) => !(key in templateRecord))
-    ];
-    for (const key of keys) {
-      const hasTemplate = Object.prototype.hasOwnProperty.call(templateRecord, key);
-      const hasDestination = Object.prototype.hasOwnProperty.call(destinationRecord, key);
-
-      if (hasTemplate && hasDestination) {
-        merged[key] = mergeValues(templateRecord[key], destinationRecord[key]);
-      } else if (hasDestination) {
-        merged[key] = destinationRecord[key];
-      } else {
-        merged[key] = templateRecord[key];
-      }
-    }
-    return merged;
-  }
-
-  return destination;
-}
-
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) {
-    return `[${value.map((item) => canonicalJson(item)).join(',')}]`;
-  }
-
-  if (value && typeof value === 'object') {
-    const record = value as Record<string, unknown>;
-    const entries = Object.keys(record).map(
-      (key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`
-    );
-    return `{${entries.join(',')}}`;
-  }
-
-  return JSON.stringify(value);
-}
-
+/**
+ * Template-into-destination merge performed by the Rust kernel. Destination
+ * formatting is kept; template-only members are added in template order.
+ */
 export function mergeJson(
   templateSource: string,
   destinationSource: string,
   dialect: JsonDialect
 ): MergeResult<string> {
-  try {
-    const template = parseNormalizedJson(templateSource, dialect, parseError);
-    const diagnostics: Diagnostic[] = [];
-    const policies: PolicyReference[] = [destinationWinsArrayPolicy];
-    let destination: unknown;
-
-    try {
-      destination = parseNormalizedJson(destinationSource, dialect, destinationParseError);
-    } catch (error) {
-      if (
-        error &&
-        typeof error === 'object' &&
-        'category' in error &&
-        error.category === 'destination_parse_error' &&
-        detectTrailingComma(destinationSource)
-      ) {
-        const sanitizedDestination = stripTrailingCommas(destinationSource);
-        if (sanitizedDestination === destinationSource) {
-          throw error;
-        }
-        destination = parseNormalizedJson(sanitizedDestination, dialect, destinationParseError);
-        policies.push(trailingCommaFallbackPolicy);
-        diagnostics.push(
-          fallbackApplied('Applied destination trailing-comma fallback during merge.')
-        );
-      } else {
-        throw error;
-      }
-    }
-
-    const merged = mergeValues(template, destination);
-
-    return {
-      ok: true,
-      diagnostics,
-      policies,
-      output: canonicalJson(merged)
-    };
-  } catch (error) {
-    const diagnostic =
-      error &&
-      typeof error === 'object' &&
-      'severity' in error &&
-      'category' in error &&
-      'message' in error
-        ? (error as Diagnostic)
-        : parseError(error instanceof Error ? error.message : 'JSON merge failed.');
-
-    return {
-      ok: false,
-      diagnostics: [diagnostic],
-      policies: []
-    };
+  const request = {
+    family: 'json',
+    dialect,
+    operation: 'merge2',
+    sources: { incoming: templateSource, current: destinationSource },
+    parserLanguage: coreParserLanguage(dialect)
+  } as const;
+  const result = executeCoreOperation(request);
+  if (!result.ok || result.output === undefined) {
+    return { ok: false, diagnostics: coreMergeFailureDiagnostics(request, result), policies: [] };
   }
+  return {
+    ok: true,
+    diagnostics: [],
+    policies: [destinationWinsArrayPolicy],
+    output: result.output
+  };
 }

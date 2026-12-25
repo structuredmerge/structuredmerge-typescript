@@ -253,17 +253,15 @@ function editProjectionProviderMatrixEntry(
     language: fixture.language,
     formattingPreservation: fixture.formatting_preservation,
     preservesSourceFragments: fixture.preserves_source_fragments,
-    operations: fixture.operations.map(
-      (operation): EditProjectionProviderOperation => ({
-        operation: operation.operation,
-        status: operation.status,
-        nodeScope: operation.node_scope,
-        correlationKeys: operation.correlation_keys,
-        fixtureSlices: operation.fixture_slices,
-        formattingPreservation: operation.formatting_preservation,
-        diagnostics: operation.diagnostics
-      })
-    )
+    operations: fixture.operations.map((operation): EditProjectionProviderOperation => ({
+      operation: operation.operation,
+      status: operation.status,
+      nodeScope: operation.node_scope,
+      correlationKeys: operation.correlation_keys,
+      fixtureSlices: operation.fixture_slices,
+      formattingPreservation: operation.formatting_preservation,
+      diagnostics: operation.diagnostics
+    }))
   };
 }
 
@@ -1118,20 +1116,18 @@ describe('tree-haver shared fixtures', () => {
           status: dispatch.status
         })
       ),
-      diagnostics: fixture.merge_report.diagnostics.map(
-        (diagnostic): BinaryDiagnostic => ({
-          severity: diagnostic.severity,
-          category: diagnostic.category,
-          message: diagnostic.message,
-          schemaPath: diagnostic.schema_path,
-          byteRange: diagnostic.byte_range
-            ? {
-                startByte: diagnostic.byte_range.start_byte,
-                endByte: diagnostic.byte_range.end_byte
-              }
-            : undefined
-        })
-      )
+      diagnostics: fixture.merge_report.diagnostics.map((diagnostic): BinaryDiagnostic => ({
+        severity: diagnostic.severity,
+        category: diagnostic.category,
+        message: diagnostic.message,
+        schemaPath: diagnostic.schema_path,
+        byteRange: diagnostic.byte_range
+          ? {
+              startByte: diagnostic.byte_range.start_byte,
+              endByte: diagnostic.byte_range.end_byte
+            }
+          : undefined
+      }))
     };
 
     const rawBytes = Buffer.from(rawPayload.value, 'hex');

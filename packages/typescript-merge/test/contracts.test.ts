@@ -20,6 +20,16 @@ describe('typescript-merge', () => {
     ]);
   });
 
+  it('parses JSX with the tsx dialect', () => {
+    const result = parseTypeScript('export function view() {\n  return <div />;\n}\n', 'tsx');
+
+    expect(result.ok).toBe(true);
+    expect(result.analysis?.dialect).toBe('tsx');
+    expect(result.analysis?.owners).toEqual([
+      { path: '/declarations/view', ownerKind: 'declaration', matchKey: 'view' }
+    ]);
+  });
+
   it('fails closed when import records are raw source text', () => {
     const result = parseTypeScript(
       "import { foo } from './foo';\n\nexport function greet() {}\n",
@@ -74,7 +84,7 @@ describe('typescript-merge', () => {
   it('exposes the TypeScript family profile', () => {
     expect(typeScriptFeatureProfile()).toEqual({
       family: 'typescript',
-      supportedDialects: ['typescript'],
+      supportedDialects: ['typescript', 'tsx'],
       supportedPolicies: [{ surface: 'array', name: 'destination_wins_array' }]
     });
   });

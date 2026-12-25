@@ -1,7 +1,6 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "baseUrl": ".",
     "noEmit": true,
     "paths": {
       "@structuredmerge/ast-merge": ["./packages/ast-merge/src/index.ts"],
@@ -23,5 +22,5 @@
     },
     "types": ["node", "vitest/globals"]
   },
-  "include": ["packages/**/*.ts", "vitest.config.ts"]
+  "include": ["packages/**/*.ts", "vitest.config.ts", "vitest.global-setup.ts"]
 }

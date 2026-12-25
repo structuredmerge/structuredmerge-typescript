@@ -13,6 +13,9 @@
   "bugs": {
     "url": "https://github.com/structuredmerge/structuredmerge-typescript/issues"
   },
+  "dependencies": {
+    "@structuredmerge/core": "0.6.0"
+  },
   "devDependencies": {
     "@structuredmerge/markdown-merge": "workspace:*"
   }
