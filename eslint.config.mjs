@@ -4,12 +4,12 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['node_modules/**', 'coverage/**', 'tmp/**']
+    ignores: ['node_modules/**', 'coverage/**', 'tmp/**', 'vendor/**']
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['**/*.ts'],
+    files: ['**/*.ts', 'workspace-scripts/**/*.mjs'],
     languageOptions: {
       globals: {
         ...globals.node
