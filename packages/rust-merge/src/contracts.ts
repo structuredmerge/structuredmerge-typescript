@@ -1,19 +1,17 @@
-import type {
-  ConformanceFeatureProfileView,
-  ConformanceFamilyPlanContext,
-  FamilyFeatureProfile,
-  MergeResult,
-  ParseResult,
-  PolicyReference
+import {
+  coreAnalysisOwners,
+  coreDiagnostics,
+  executeCoreOperation,
+  type ConformanceFeatureProfileView,
+  type ConformanceFamilyPlanContext,
+  type FamilyFeatureProfile,
+  type MergeResult,
+  type ParseResult,
+  type PolicyReference
 } from '@structuredmerge/ast-merge';
 import {
   KREUZBERG_LANGUAGE_PACK_BACKEND,
-  parseWithLanguagePack,
-  processWithLanguagePack,
-  type BackendReference,
-  type ParserRequest,
-  type ProcessRequest,
-  type ProcessSpan
+  type BackendReference
 } from '@structuredmerge/tree-haver';
 
 export type RustDialect = 'rust';
@@ -75,63 +73,66 @@ const destinationWinsArrayPolicy: PolicyReference = {
   name: 'destination_wins_array'
 };
 
-function rustParseRequest(source: string): ParserRequest {
-  return { source, language: 'rust', dialect: 'rust' };
+interface ByteSpan {
+  readonly start: number;
+  readonly end: number;
 }
 
-function rustProcessRequest(source: string): ProcessRequest {
-  return { source, language: 'rust' };
+// Kernel spans are UTF-8 byte offsets; slice the source as bytes.
+function byteSlice(source: string, span: ByteSpan): string {
+  return Buffer.from(source, 'utf8').subarray(span.start, span.end).toString('utf8');
 }
 
-function sliceSpan(source: string, span: ProcessSpan): string {
-  return source.slice(span.startByte, span.endByte).trim();
+function lineAnchoredSlice(source: string, span: ByteSpan): string {
+  const bytes = Buffer.from(source, 'utf8');
+  const lineStart = bytes.lastIndexOf(0x0a, Math.max(0, span.start - 1)) + 1;
+  return bytes.subarray(lineStart, span.end).toString('utf8').trim();
 }
 
-function lineAnchoredSlice(source: string, span: ProcessSpan): string {
-  const lineStart = source.lastIndexOf('\n', Math.max(0, span.startByte - 1)) + 1;
-  return source.slice(lineStart, span.endByte).trim();
+function ownerSpan(owner: { readonly span?: unknown }): ByteSpan {
+  const range = (owner.span as { range?: { start_byte: number; end_byte: number } } | undefined)
+    ?.range;
+  return { start: range?.start_byte ?? 0, end: range?.end_byte ?? 0 };
 }
 
-function declarationText(source: string, span: ProcessSpan): string {
-  return `${lineAnchoredSlice(source, span)}\n`;
-}
-
-function importText(source: string, span: ProcessSpan): string {
-  return `${sliceSpan(source, span)}\n`;
-}
-
-function normalizeRustImportPath(importSource: string): string {
-  return importSource
-    .replace(/^use\s+/, '')
-    .replace(/;$/, '')
-    .trim();
-}
-
+/**
+ * Owners come from the Rust kernel's analysis (tree-sitter-language-pack).
+ * Kernel ids are `/use:<path>` for imports and `/<namespace>:<name>` for
+ * declarations; imports are exposed by position, as the fixtures address them.
+ */
 function analyzeRustModule(source: string): ParseResult<RustAnalysis> {
-  const parsed = parseWithLanguagePack(rustParseRequest(source));
-  if (!parsed.ok) {
-    return { ok: false, diagnostics: parsed.diagnostics };
+  const result = executeCoreOperation({
+    family: 'rust',
+    dialect: 'rust',
+    operation: 'analyze',
+    sources: { source },
+    parserLanguage: 'rust'
+  });
+  if (!result.ok) {
+    return { ok: false, diagnostics: coreDiagnostics(result) };
   }
 
-  const processed = processWithLanguagePack(rustProcessRequest(source));
-  if (!processed.ok || !processed.analysis) {
-    return { ok: false, diagnostics: processed.diagnostics };
+  const imports: ModuleImport[] = [];
+  const declarations: ModuleDeclaration[] = [];
+  for (const owner of coreAnalysisOwners(result)) {
+    const span = ownerSpan(owner);
+    if (owner.id.startsWith('/use:')) {
+      imports.push({
+        path: `/imports/${imports.length}`,
+        matchKey: owner.id.slice('/use:'.length),
+        text: `${byteSlice(source, span).trim()}\n`
+      });
+    } else {
+      declarations.push({
+        path: owner.id,
+        matchKey: owner.id.slice(owner.id.indexOf(':') + 1),
+        text: `${lineAnchoredSlice(source, span)}\n`
+      });
+    }
   }
-
-  const imports = processed.analysis.imports.map((item, index) => ({
-    path: `/imports/${index}`,
-    matchKey: normalizeRustImportPath(item.source),
-    text: importText(source, item.span)
-  }));
-
-  const declarations = processed.analysis.structure
-    .filter((item) => item.name)
-    .map((item) => ({
-      path: `/declarations/${item.name!}`,
-      matchKey: item.name!,
-      text: declarationText(source, item.span)
-    }))
-    .sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
+  declarations.sort((left, right) =>
+    left.path < right.path ? -1 : left.path > right.path ? 1 : 0
+  );
 
   return {
     ok: true,

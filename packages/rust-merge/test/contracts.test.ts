@@ -12,8 +12,9 @@ describe('rust-merge', () => {
     expect(result.analysis?.owners).toEqual([
       { path: '/imports/0', ownerKind: 'import', matchKey: 'std::fmt::Debug' },
       { path: '/imports/1', ownerKind: 'import', matchKey: 'std::fmt::Display' },
-      { path: '/declarations/Greeter', ownerKind: 'declaration', matchKey: 'Greeter' },
-      { path: '/declarations/greet', ownerKind: 'declaration', matchKey: 'greet' }
+      // Namespaced paths, as in shared fixture rust/slice-106-analysis.
+      { path: '/function:greet', ownerKind: 'declaration', matchKey: 'greet' },
+      { path: '/struct:Greeter', ownerKind: 'declaration', matchKey: 'Greeter' }
     ]);
   });
 
@@ -30,9 +31,9 @@ describe('rust-merge', () => {
     const result = matchRustOwners(template.analysis!, destination.analysis!);
     expect(result.matched).toEqual([
       { templatePath: '/imports/0', destinationPath: '/imports/0' },
-      { templatePath: '/declarations/greet', destinationPath: '/declarations/greet' }
+      { templatePath: '/function:greet', destinationPath: '/function:greet' }
     ]);
-    expect(result.unmatchedTemplate).toEqual(['/declarations/Greeter']);
+    expect(result.unmatchedTemplate).toEqual(['/struct:Greeter']);
     expect(result.unmatchedDestination).toEqual(['/imports/1']);
   });
 

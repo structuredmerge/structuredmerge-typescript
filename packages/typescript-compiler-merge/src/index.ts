@@ -139,8 +139,11 @@ export function typeScriptBackendFeatureProfile(): TypeScriptFeatureProfile & {
   readonly backend: 'typescript-compiler';
   readonly backendRef: BackendReference;
 } {
+  // This provider parses with the TypeScript compiler in .ts mode only
+  // (shared fixture diagnostics/slice-273), unlike the family profile.
   return {
     ...typeScriptFeatureProfile(),
+    supportedDialects: ['typescript'],
     backend: 'typescript-compiler',
     backendRef: { id: 'typescript-compiler', family: 'native' }
   };
@@ -148,7 +151,7 @@ export function typeScriptBackendFeatureProfile(): TypeScriptFeatureProfile & {
 
 export function typeScriptPlanContext(): ConformanceFamilyPlanContext {
   return {
-    familyProfile: typeScriptFeatureProfile(),
+    familyProfile: { ...typeScriptFeatureProfile(), supportedDialects: ['typescript'] },
     featureProfile: {
       backend: 'typescript-compiler',
       supportsDialects: true,
