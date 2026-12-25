@@ -7279,6 +7279,7 @@ describe('ast-merge shared fixtures', () => {
       'parse_error',
       'destination_parse_error',
       'unsupported_feature',
+      'unsafe_source_range',
       'fallback_applied',
       'ambiguity',
       'assumed_default',
@@ -16736,12 +16737,15 @@ describe('ast-merge shared fixtures', () => {
       if (entry.label === 'apply-supplied-sections-and-scalar-pins') {
         expect(report.final_content).toContain('concurrency:');
         expect(report.final_content).toContain('permissions:');
-        expect(report.final_content).toContain(
-          'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
-        );
-        expect(report.final_content).toContain(
-          'ruby/setup-ruby@e65c17d16e57e481586a6a5a0282698790062f92'
-        );
+        // The pins are fixture placeholders (fixtures 8b6ce65). Read them from
+        // the supplied template so action pin bumps cannot rewrite them here.
+        const pins = [
+          ...String(report.request.template_content).matchAll(/uses: (\S+@[0-9a-f]{40})/g)
+        ].map((match) => match[1]);
+        expect(pins).toHaveLength(2);
+        for (const pin of pins) {
+          expect(report.final_content).toContain(pin);
+        }
         expect(report.final_content).not.toContain('actions/checkout@v3');
         expect(report.final_content).not.toContain('ruby/setup-ruby@v1');
         expect(report.final_content).toContain('gemfiles/current.gemfile');

@@ -21,6 +21,7 @@ export type DiagnosticCategory =
   | 'parse_error'
   | 'destination_parse_error'
   | 'unsupported_feature'
+  | 'unsafe_source_range'
   | 'fallback_applied'
   | 'ambiguity'
   | 'assumed_default'
@@ -6914,6 +6915,10 @@ export function classifyTemplateTargetPath(path: string): TemplateTargetClassifi
   }
   if (lowerBase === '.env' || lowerBase.startsWith('.env.')) {
     return classify('dotenv', 'dotenv', 'dotenv');
+  }
+  // Same order as structuredmerge-core's ast-merge classifier.
+  if (lowerPath.endsWith('.json5')) {
+    return classify('json', 'json', 'json5');
   }
   if (lowerPath.endsWith('.jsonc')) {
     return classify('json', 'json', 'jsonc');

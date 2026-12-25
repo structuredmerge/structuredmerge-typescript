@@ -218,10 +218,11 @@ describe('yaml-merge shared fixtures', () => {
       'slice-95-yaml-family-feature-profile',
       'yaml-feature-profile.json'
     ]);
+    // fixtures 128a02c: the manifest names the fixture file that exists.
     expect(conformanceFixturePath(manifest, 'yaml', 'analysis')).toEqual([
       'yaml',
       'slice-96-parse',
-      'mapping-and-sequence.json'
+      'valid-document.json'
     ]);
     expect(conformanceFixturePath(manifest, 'yaml', 'matching')).toEqual([
       'yaml',
