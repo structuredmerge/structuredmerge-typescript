@@ -1,12 +1,14 @@
 import { parseDocument } from 'yaml';
-import type {
-  ConformanceFamilyPlanContext,
-  ConformanceFeatureProfileView,
-  Diagnostic,
-  FamilyFeatureProfile,
-  MergeResult,
-  ParseResult,
-  PolicyReference
+import {
+  coreBinding,
+  coreParseLimits,
+  type ConformanceFamilyPlanContext,
+  type ConformanceFeatureProfileView,
+  type Diagnostic,
+  type FamilyFeatureProfile,
+  type MergeResult,
+  type ParseResult,
+  type PolicyReference
 } from '@structuredmerge/ast-merge';
 import {
   KREUZBERG_LANGUAGE_PACK_BACKEND,
@@ -415,7 +417,34 @@ export function mergeYaml(
     };
   }
 
-  return mergeYamlAnalyses(template.analysis, destination.analysis);
+  return mergeYamlTemplateWithCore(templateSource, destinationSource);
+}
+
+/**
+ * Template-into-destination merge rendered by structuredmerge-core
+ * (yaml-merge on tree-sitter-language-pack). Callers validate inputs with
+ * their own parser first; the kernel owns matching and rendering.
+ */
+export function mergeYamlTemplateWithCore(
+  templateSource: string,
+  destinationSource: string
+): MergeResult<string> {
+  const result = coreBinding().mergeYamlTemplate(
+    templateSource,
+    destinationSource,
+    coreParseLimits
+  );
+  return {
+    ok: result.ok,
+    diagnostics: result.diagnostics.map((diagnostic) => ({
+      severity: diagnostic.severity as Diagnostic['severity'],
+      category: diagnostic.category as Diagnostic['category'],
+      message: diagnostic.message,
+      ...(diagnostic.path ? { path: diagnostic.path } : {})
+    })),
+    ...(result.output === undefined || result.output === null ? {} : { output: result.output }),
+    policies: result.policies as PolicyReference[]
+  };
 }
 
 export function mergeYamlWithParser(
@@ -442,7 +471,7 @@ export function mergeYamlWithParser(
     };
   }
 
-  return mergeYamlAnalyses(template.analysis, destination.analysis);
+  return mergeYamlTemplateWithCore(templateSource, destinationSource);
 }
 
 export function mergeYamlAnalyses(

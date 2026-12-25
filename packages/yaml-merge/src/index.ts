@@ -6,6 +6,7 @@ export {
   matchYamlOwners,
   mergeYamlAnalyses,
   mergeYaml,
+  mergeYamlTemplateWithCore,
   mergeYamlWithParser,
   parseYaml,
   yamlBackendFeatureProfile,
