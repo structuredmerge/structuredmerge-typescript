@@ -30,9 +30,7 @@ export type DiagnosticCategory =
   | ReviewTransportImportErrorCategory;
 
 export type ReviewDiagnosticReason =
-  | 'missing_required_payload'
-  | 'family_mismatch'
-  | 'request_not_found';
+  'missing_required_payload' | 'family_mismatch' | 'request_not_found';
 
 export interface ReviewDiagnosticDetail {
   readonly requestId?: string;
@@ -408,9 +406,9 @@ export function compactRulesetFeatureProfile(ruleset: CompactRuleset): CompactRu
 }
 
 type MutableCompactRulesetProfile = {
-  -readonly [K in keyof CompactRulesetProfile]: CompactRulesetProfile[K] extends readonly (infer T)[]
-    ? T[]
-    : CompactRulesetProfile[K];
+  -readonly [
+    K in keyof CompactRulesetProfile
+  ]: CompactRulesetProfile[K] extends readonly (infer T)[] ? T[] : CompactRulesetProfile[K];
 };
 
 function compactRulesetKnownDirective(name: string): boolean {
@@ -1887,11 +1885,7 @@ export interface ProfileDebugOutput {
 }
 
 export type ProfilePromotionStatus =
-  | 'experimental'
-  | 'available'
-  | 'recommended'
-  | 'default'
-  | 'disabled';
+  'experimental' | 'available' | 'recommended' | 'default' | 'disabled';
 
 export interface ProfilePromotionHardGate {
   readonly name: string;
@@ -3519,12 +3513,7 @@ export interface TemplatePreparedEntry extends TemplatePlanTokenStateEntry {
 }
 
 export type TemplateExecutionAction =
-  | 'blocked'
-  | 'omit'
-  | 'keep'
-  | 'raw_copy'
-  | 'write_prepared_content'
-  | 'merge_prepared_content';
+  'blocked' | 'omit' | 'keep' | 'raw_copy' | 'write_prepared_content' | 'merge_prepared_content';
 
 export interface TemplateExecutionPlanEntry extends TemplatePreparedEntry {
   readonly executionAction: TemplateExecutionAction;
@@ -3747,9 +3736,7 @@ export interface ConformanceManifestReport {
 export type ReviewRequestKind = 'family_context' | 'delegated_child_group';
 
 export type ReviewDecisionAction =
-  | 'accept_default_context'
-  | 'provide_explicit_context'
-  | 'apply_delegated_child_group';
+  'accept_default_context' | 'provide_explicit_context' | 'apply_delegated_child_group';
 
 export interface ReviewActionOffer {
   readonly action: ReviewDecisionAction;

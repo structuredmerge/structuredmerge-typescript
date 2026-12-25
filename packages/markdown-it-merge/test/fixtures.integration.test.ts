@@ -60,8 +60,7 @@ describe('markdown-it-merge shared fixtures', () => {
       supportedPolicies: providerProfile.supported_policies,
       backend: providerProfile.backend,
       backendRef: (providerProfile.backendRef ?? providerProfile.backend_ref) as
-        | Record<string, unknown>
-        | undefined
+        Record<string, unknown> | undefined
     });
   });
 

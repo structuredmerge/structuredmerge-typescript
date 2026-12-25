@@ -431,7 +431,7 @@ function parseJsonRole(role: string, source: string): unknown {
   try {
     return JSON.parse(source);
   } catch (error) {
-    throw new Error(`${role} parse error: ${String(error)}`);
+    throw new Error(`${role} parse error: ${String(error)}`, { cause: error });
   }
 }
 

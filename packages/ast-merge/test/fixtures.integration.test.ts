@@ -1346,8 +1346,7 @@ interface StructuredEditResultFixture {
       match_count?: number | null;
       operation_profile: StructuredEditOperationProfileFixture['cases'][number]['profile'];
       destination_profile?:
-        | StructuredEditDestinationProfileFixture['cases'][number]['profile']
-        | null;
+        StructuredEditDestinationProfileFixture['cases'][number]['profile'] | null;
       metadata?: Record<string, unknown>;
     };
   }>;
@@ -17448,12 +17447,10 @@ describe('ast-merge shared fixtures', () => {
 
     const result = resolveDelegatedChildOutputs(
       fixture.operations.map((entry) => normalizeDelegatedChildOperation(entry)),
-      fixture.nested_outputs.map(
-        (entry): DelegatedChildSurfaceOutput => ({
-          surfaceAddress: entry.surface_address,
-          output: entry.output
-        })
-      ),
+      fixture.nested_outputs.map((entry): DelegatedChildSurfaceOutput => ({
+        surfaceAddress: entry.surface_address,
+        output: entry.output
+      })),
       {
         defaultFamily: fixture.default_family,
         requestIdPrefix: fixture.request_id_prefix
@@ -17485,12 +17482,10 @@ describe('ast-merge shared fixtures', () => {
 
     const result = resolveDelegatedChildOutputs(
       fixture.operations.map((entry) => normalizeDelegatedChildOperation(entry)),
-      fixture.nested_outputs.map(
-        (entry): DelegatedChildSurfaceOutput => ({
-          surfaceAddress: entry.surface_address,
-          output: entry.output
-        })
-      ),
+      fixture.nested_outputs.map((entry): DelegatedChildSurfaceOutput => ({
+        surfaceAddress: entry.surface_address,
+        output: entry.output
+      })),
       {
         defaultFamily: fixture.default_family,
         requestIdPrefix: fixture.request_id_prefix

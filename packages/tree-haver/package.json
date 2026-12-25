@@ -15,6 +15,6 @@
   },
   "dependencies": {
     "@kreuzberg/tree-sitter-language-pack": "1.6.2",
-    "peggy": "^5.1.0"
+    "peggy": "^5.1.1"
   }
 }
