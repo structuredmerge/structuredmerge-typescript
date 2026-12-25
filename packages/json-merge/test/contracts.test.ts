@@ -68,28 +68,17 @@ describe('json-merge', () => {
     expect(result.diagnostics[0]?.category).toBe('destination_parse_error');
   });
 
-  it('applies trailing-comma fallback for destination merge input', () => {
+  // Shared fixture json/slice-14-fallback: destination trailing commas are no
+  // longer recovered; the merge fails with a destination parse error.
+  it('does not recover destination trailing commas', () => {
     const result = mergeJson('{"alpha":1}', '{"beta":[1,2,],}', 'json');
 
-    expect(result.ok).toBe(true);
-    expect(result.output).toBe('{"alpha":1,"beta":[1,2]}');
-    expect(result.diagnostics).toEqual([
-      {
-        severity: 'warning',
-        category: 'fallback_applied',
-        message: 'Applied destination trailing-comma fallback during merge.'
-      }
+    expect(result.ok).toBe(false);
+    expect(result.output).toBeUndefined();
+    expect(result.diagnostics.map(({ severity, category }) => ({ severity, category }))).toEqual([
+      { severity: 'error', category: 'destination_parse_error' }
     ]);
-    expect(result.policies).toEqual([
-      {
-        surface: 'array',
-        name: 'destination_wins_array'
-      },
-      {
-        surface: 'fallback',
-        name: 'trailing_comma_destination_fallback'
-      }
-    ]);
+    expect(result.policies).toEqual([]);
   });
 
   it('does not apply fallback to template trailing-comma input', () => {
@@ -130,16 +119,14 @@ describe('json-merge', () => {
     ]);
   });
 
-  it('rejects jsonc through tree-sitter-language-pack for now', () => {
+  // Shared fixture json/slice-26-tree-sitter-adapter case valid_jsonc.
+  it('accepts jsonc through tree-sitter-language-pack', () => {
     const result = parseJsonWithLanguagePack('{\n  // note\n  "alpha":1\n}', 'jsonc');
 
-    expect(result.ok).toBe(false);
-    expect(result.diagnostics).toEqual([
-      {
-        severity: 'error',
-        category: 'unsupported_feature',
-        message: 'tree-sitter-language-pack json parsing currently supports only the json dialect.'
-      }
+    expect(result.ok).toBe(true);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.analysis?.owners).toEqual([
+      { path: '/alpha', ownerKind: 'member', matchKey: 'alpha' }
     ]);
   });
 });
