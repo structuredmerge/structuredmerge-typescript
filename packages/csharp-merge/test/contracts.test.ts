@@ -2,15 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { matchCSharpOwners, mergeCSharp, parseCSharp } from '../src/index';
 
 describe('csharp-merge', () => {
-  it('fails closed when import records are missing', () => {
+  it('extracts import owners from syntax', () => {
     const result = parseCSharp(
       'using System;\nusing System.Collections.Generic;\n\nnamespace Demo {\n  public class Shape {\n    public int Area(int a) => a;\n  }\n}\n\ninternal sealed class FormatName { }\n',
       'csharp'
     );
 
-    expect(result.ok).toBe(false);
-    expect(result.diagnostics[0]?.category).toBe('unsupported_feature');
-    expect(result.diagnostics[0]?.message).toContain('structured import records');
+    expect(result.ok).toBe(true);
+    expect(
+      result.analysis?.owners
+        .filter((owner) => owner.ownerKind === 'import')
+        .map((owner) => owner.matchKey)
+    ).toEqual(['System', 'System.Collections.Generic']);
   });
 
   it('matches declaration owners when imports are absent', () => {

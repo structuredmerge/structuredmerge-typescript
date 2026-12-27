@@ -1,11 +1,11 @@
 import peggy from 'peggy';
 import {
+  getParser,
   hasLanguage,
   init,
   process as processWithKreuzbergLanguagePack,
-  parseString as parseWithKreuzbergLanguagePack,
-  treeHasErrorNodes,
-  treeRootNodeType
+  type Node,
+  type Span
 } from '@kreuzberg/tree-sitter-language-pack';
 
 export interface AnalysisHandle {
@@ -970,6 +970,132 @@ function normalizeStructureKind(kind: string): string {
   return kind.toLowerCase();
 }
 
+function languagePackRoot(language: string, source: string): Node {
+  ensureLanguagePackLanguage(language);
+  const tree = getParser(language).parse(source);
+  if (!tree) {
+    throw new Error(`tree-sitter-language-pack did not return a tree for ${language}.`);
+  }
+  return tree.rootNode();
+}
+
+function namedChildren(node: Node): Node[] {
+  const children: Node[] = [];
+  for (let index = 0; index < node.namedChildCount(); index++) {
+    const child = node.namedChild(index);
+    if (child && !child.isExtra()) children.push(child);
+  }
+  return children;
+}
+
+function nodeProcessSpan(node: Node): ProcessSpan {
+  const start = node.startPosition();
+  const end = node.endPosition();
+  return {
+    startByte: node.startByte(),
+    endByte: node.endByte(),
+    startRow: start.row,
+    startCol: start.column,
+    endRow: end.row,
+    endCol: end.column
+  };
+}
+
+function processSpan(span: Span | undefined): ProcessSpan | undefined {
+  if (!span) return undefined;
+  const { startByte, endByte, startLine, startColumn, endLine, endColumn } = span;
+  if (
+    startByte === undefined ||
+    endByte === undefined ||
+    startLine === undefined ||
+    startColumn === undefined ||
+    endLine === undefined ||
+    endColumn === undefined
+  )
+    return undefined;
+  return {
+    startByte,
+    endByte,
+    startRow: startLine,
+    startCol: startColumn,
+    endRow: endLine,
+    endCol: endColumn
+  };
+}
+
+function declarationName(node: Node): Node {
+  let current = node;
+  let nested = current.childByFieldName('declarator');
+  while (nested) {
+    current = nested;
+    nested = current.childByFieldName('declarator');
+  }
+  return current;
+}
+
+function projectLanguagePackMetadata(
+  language: string,
+  source: string,
+  fallbackStructure: readonly ProcessStructureItem[],
+  fallbackImports: readonly ProcessImportInfo[]
+): Pick<LanguagePackProcessAnalysis, 'structure' | 'imports'> {
+  if (!['c', 'cpp', 'csharp', 'typescript', 'tsx'].includes(language)) {
+    return { structure: fallbackStructure, imports: fallbackImports };
+  }
+
+  const bytes = Buffer.from(source);
+  const text = (node: Node) => bytes.toString('utf8', node.startByte(), node.endByte());
+  const imports: ProcessImportInfo[] = [];
+  const functions: ProcessStructureItem[] = [];
+  for (const node of namedChildren(languagePackRoot(language, source))) {
+    const kind = node.kind();
+    const span = nodeProcessSpan(node);
+    if (kind === 'preproc_include') {
+      const path = node.childByFieldName('path');
+      if (path) {
+        const specifier = text(path);
+        const literal = path.kind() === 'system_lib_string' || path.kind() === 'string_literal';
+        imports.push({
+          source: literal ? specifier.slice(1, -1) : specifier,
+          sourceKind: 'module',
+          items: [],
+          span
+        });
+      }
+    } else if (kind === 'using_directive') {
+      const target = namedChildren(node).at(-1);
+      if (target) imports.push({ source: text(target), sourceKind: 'module', items: [], span });
+    } else if (kind === 'import_statement') {
+      const target = node.childByFieldName('source');
+      if (!target) continue;
+      const clause = namedChildren(node).find((child) => child.kind() === 'import_clause');
+      const items: string[] = [];
+      if (clause) {
+        for (const child of namedChildren(clause)) {
+          if (child.kind() === 'identifier') items.push(text(child));
+          if (child.kind() === 'namespace_import') items.push('*');
+          if (child.kind() === 'named_imports') {
+            for (const specifier of namedChildren(child)) {
+              const name = specifier.childByFieldName('name');
+              if (name) items.push(text(name));
+            }
+          }
+        }
+      }
+      imports.push({ source: text(target).slice(1, -1), sourceKind: 'module', items, span });
+    } else if (kind === 'function_definition') {
+      const declarator = node.childByFieldName('declarator');
+      if (declarator)
+        functions.push({ kind: 'function', name: text(declarationName(declarator)), span });
+    }
+  }
+
+  return {
+    structure: language === 'c' || language === 'cpp' ? functions : fallbackStructure,
+    imports
+  };
+}
+
 export function processWithLanguagePack(
   request: ProcessRequest
 ): ParseResult<LanguagePackProcessAnalysis> {
@@ -987,29 +1113,26 @@ export function processWithLanguagePack(
       diagnostics: [],
       analysis: {
         kind: 'tree-sitter-process',
-        language: result.language,
-        structure: (result.structure ?? []).map((item) => ({
-          kind: normalizeStructureKind(item.kind),
-          ...(item.name ? { name: item.name } : {}),
-          span: item.span
-        })),
-        imports: (result.imports ?? []).map((item) => {
-          const rawItem = item as typeof item & {
-            source?: string;
-            module?: string;
-            names?: string[];
-            items?: string[];
-          };
-          const importSourceText = rawItem.module ?? rawItem.source ?? '';
-          const importItems = rawItem.items ?? rawItem.names ?? [];
-          const sourceKind = rawItem.module === undefined ? 'raw_source' : 'module';
-
-          return { source: importSourceText, sourceKind, items: importItems, span: item.span };
-        }),
-        diagnostics: (result.diagnostics ?? []).map((diagnostic) => ({
-          message: diagnostic.message,
-          severity: diagnostic.severity
-        })),
+        language: result.language ?? request.language,
+        ...projectLanguagePackMetadata(
+          request.language,
+          request.source,
+          (result.structure ?? []).flatMap(({ kind, name, span }) => {
+            const location = processSpan(span);
+            return kind && location
+              ? [{ kind: normalizeStructureKind(kind), ...(name ? { name } : {}), span: location }]
+              : [];
+          }),
+          (result.imports ?? []).flatMap(({ source, items, span }) => {
+            const location = processSpan(span);
+            return source !== undefined && location
+              ? [{ source, sourceKind: 'raw_source', items: items ?? [], span: location }]
+              : [];
+          })
+        ),
+        diagnostics: (result.diagnostics ?? []).flatMap(({ message, severity }) =>
+          message !== undefined && severity ? [{ message, severity }] : []
+        ),
         backendRef: KREUZBERG_LANGUAGE_PACK_BACKEND
       }
     };
@@ -1032,14 +1155,13 @@ export function processWithLanguagePack(
 
 export function parseWithLanguagePack(request: ParserRequest): ParseResult<LanguagePackAnalysis> {
   try {
-    ensureLanguagePackLanguage(request.language);
-    const tree = parseWithKreuzbergLanguagePack(request.language, request.source);
-    const hasError = treeHasErrorNodes(tree);
+    const root = languagePackRoot(request.language, request.source);
+    const hasError = root.hasError();
     const analysis: LanguagePackAnalysis = {
       kind: request.language,
       language: request.language,
       dialect: request.dialect,
-      rootType: treeRootNodeType(tree),
+      rootType: root.kind(),
       hasError,
       backendRef: KREUZBERG_LANGUAGE_PACK_BACKEND
     };
