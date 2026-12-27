@@ -2,6 +2,8 @@ import {
   coreAnalysisOwners,
   coreDiagnostics,
   executeCoreOperation,
+  coreMergeFailureDiagnostics,
+  type CoreOperationRequest,
   type ConformanceFeatureProfileView,
   type ConformanceFamilyPlanContext,
   type FamilyFeatureProfile,
@@ -227,43 +229,21 @@ export function mergeRust(
   destinationSource: string,
   dialect: RustDialect
 ): MergeResult<string> {
-  const template = parseRust(templateSource, dialect);
-  if (!template.ok || !template.analysis) {
-    return { ok: false, diagnostics: template.diagnostics, policies: [] };
+  const request: CoreOperationRequest = {
+    family: 'rust',
+    dialect,
+    operation: 'merge2',
+    parserLanguage: 'rust',
+    sources: { incoming: templateSource, current: destinationSource }
+  };
+  const result = executeCoreOperation(request);
+  if (!result.ok || result.output === undefined) {
+    return { ok: false, diagnostics: coreMergeFailureDiagnostics(request, result), policies: [] };
   }
-
-  const destination = parseRust(destinationSource, dialect);
-  if (!destination.ok || !destination.analysis) {
-    return {
-      ok: false,
-      diagnostics: destination.diagnostics.map((diagnostic) => ({
-        ...diagnostic,
-        category:
-          diagnostic.category === 'parse_error' ? 'destination_parse_error' : diagnostic.category
-      })),
-      policies: []
-    };
-  }
-
-  const destinationDeclarations = new Map(
-    destination.analysis.declarations.map((item) => [item.path, item])
-  );
-  const mergedDeclarationTexts = [
-    ...destination.analysis.declarations.map((item) => item.text),
-    ...template.analysis.declarations
-      .filter((item) => !destinationDeclarations.has(item.path))
-      .map((item) => item.text)
-  ];
-  const importBlock = destination.analysis.imports.map((item) => item.text).join('');
-  const declarationBlock = mergedDeclarationTexts.join('\n').trimEnd();
-  const sections = [importBlock.trimEnd(), declarationBlock].filter(
-    (section) => section.length > 0
-  );
-
   return {
     ok: true,
-    diagnostics: [],
-    output: `${sections.join('\n\n').trimEnd()}\n`,
+    output: result.output,
+    diagnostics: coreDiagnostics(result),
     policies: [destinationWinsArrayPolicy]
   };
 }
