@@ -37,7 +37,7 @@ describe('rust-merge', () => {
     expect(result.unmatchedDestination).toEqual(['/imports/1']);
   });
 
-  it('merges destination imports and declaration text', () => {
+  it('keeps destination imports and inserts a declaration at its template anchor', () => {
     const result = mergeRust(
       'use std::fmt::Debug;\n\npub struct Greeter;\n\npub fn greet(name: &str) -> String {\n  name.to_string()\n}\n',
       'use std::fmt::Display;\nuse std::fmt::Debug;\n\npub fn greet(name: &str) -> String {\n  name.to_uppercase()\n}\n',
@@ -46,7 +46,7 @@ describe('rust-merge', () => {
 
     expect(result.ok).toBe(true);
     expect(result.output).toBe(
-      'use std::fmt::Display;\nuse std::fmt::Debug;\n\npub fn greet(name: &str) -> String {\n  name.to_uppercase()\n}\n\npub struct Greeter;\n'
+      'use std::fmt::Display;\nuse std::fmt::Debug;\n\npub struct Greeter;\n\npub fn greet(name: &str) -> String {\n  name.to_uppercase()\n}\n'
     );
   });
 
