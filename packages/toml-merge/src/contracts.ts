@@ -1,3 +1,4 @@
+import { mergeCoreTemplate } from '@structuredmerge/ast-merge';
 import type {
   ConformanceFamilyPlanContext,
   ConformanceFeatureProfileView,
@@ -90,10 +91,6 @@ class TomlParseError extends Error {}
 
 function parseError(message: string): Diagnostic {
   return { severity: 'error', category: 'parse_error', message };
-}
-
-function destinationParseError(message: string): Diagnostic {
-  return { severity: 'error', category: 'destination_parse_error', message };
 }
 
 function unsupportedFeature(message: string): Diagnostic {
@@ -430,40 +427,6 @@ function collectTomlOwners(table: TomlTable, prefix = ''): TomlOwner[] {
   return owners;
 }
 
-function mergeTomlTables(template: TomlTable, destination: TomlTable): TomlTable {
-  const merged: TomlTable = {};
-  const keys = new Set([...Object.keys(template), ...Object.keys(destination)]);
-
-  for (const key of Array.from(keys).sort((left, right) => left.localeCompare(right))) {
-    const templateValue = template[key];
-    const destinationValue = destination[key];
-
-    if (templateValue === undefined) {
-      merged[key] = destinationValue;
-      continue;
-    }
-
-    if (destinationValue === undefined) {
-      merged[key] = templateValue;
-      continue;
-    }
-
-    if (
-      typeof templateValue === 'object' &&
-      !Array.isArray(templateValue) &&
-      typeof destinationValue === 'object' &&
-      !Array.isArray(destinationValue)
-    ) {
-      merged[key] = mergeTomlTables(templateValue as TomlTable, destinationValue as TomlTable);
-      continue;
-    }
-
-    merged[key] = destinationValue;
-  }
-
-  return merged;
-}
-
 export function analyzeTomlSource(source: string, dialect: TomlDialect): ParseResult<TomlAnalysis> {
   if (dialect !== 'toml') {
     return { ok: false, diagnostics: [unsupportedFeature(`Unsupported TOML dialect ${dialect}.`)] };
@@ -517,27 +480,7 @@ export function mergeTomlWithParser(
     };
   }
 
-  try {
-    const merged = mergeTomlTables(
-      parseTomlDocument(template.analysis.normalizedSource),
-      parseTomlDocument(destination.analysis.normalizedSource)
-    );
-
-    return {
-      ok: true,
-      diagnostics: [],
-      output: canonicalToml(merged),
-      policies: [destinationWinsArrayPolicy]
-    };
-  } catch (error) {
-    return {
-      ok: false,
-      diagnostics: [
-        destinationParseError(error instanceof Error ? error.message : 'TOML merge failed.')
-      ],
-      policies: []
-    };
-  }
+  return mergeToml(templateSource, destinationSource, dialect);
 }
 
 export function parseToml(
@@ -595,7 +538,12 @@ export function mergeToml(
     };
   }
 
-  return mergeTomlWithParser(templateSource, destinationSource, dialect, (source, parseDialect) =>
-    parseToml(source, parseDialect, resolvedBackend)
+  return mergeCoreTemplate(
+    {
+      family: 'toml',
+      dialect,
+      sources: { incoming: templateSource, current: destinationSource }
+    },
+    destinationWinsArrayPolicy
   );
 }

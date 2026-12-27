@@ -682,7 +682,8 @@ export {
   coreFamilyProfile,
   coreMergeFailureDiagnostics,
   coreParseLimits,
-  executeCoreOperation
+  executeCoreOperation,
+  mergeCoreTemplate
 } from './core-host';
 export type {
   CoreFamilyProfile,

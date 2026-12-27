@@ -78,7 +78,7 @@ describe('toml-merge', () => {
 
     expect(result.ok).toBe(true);
     expect(result.output).toBe(
-      'title = "Structured Merge"\n\n[package]\nname = "structuredmerge"\ntags = ["destination"]\nversion = "0.2.0"\n\n[package.meta]\nauthors = ["pb"]\nenabled = false\nrelease = true\n'
+      'title = "Structured Merge"\n\n[package]\nname = "structuredmerge"\ntags = ["destination"]\nversion = "0.2.0"\n\n[package.meta]\nenabled = false\nauthors = ["pb"]\nrelease = true\n'
     );
     expect(result.policies).toEqual([{ surface: 'array', name: 'destination_wins_array' }]);
   });

@@ -11,7 +11,13 @@ import type {
   ParseLimits,
   ParserProviderDescriptor
 } from '@structuredmerge/core';
-import type { Diagnostic, DiagnosticCategory, DiagnosticSeverity } from './contracts';
+import type {
+  Diagnostic,
+  DiagnosticCategory,
+  DiagnosticSeverity,
+  MergeResult,
+  PolicyReference
+} from './contracts';
 
 type CoreBinding = typeof CoreModule;
 
@@ -239,4 +245,22 @@ export function coreMergeFailureDiagnostics(
     }
   }
   return diagnostics;
+}
+
+/** Merges the original source buffers with the shared directional walk. */
+export function mergeCoreTemplate(
+  request: Omit<CoreOperationRequest, 'operation'>,
+  policy: PolicyReference
+): MergeResult<string> {
+  const operation: CoreOperationRequest = { ...request, operation: 'merge2' };
+  const result = executeCoreOperation(operation);
+  if (!result.ok || result.output === undefined) {
+    return { ok: false, diagnostics: coreMergeFailureDiagnostics(operation, result), policies: [] };
+  }
+  return {
+    ok: true,
+    output: result.output,
+    diagnostics: coreDiagnostics(result),
+    policies: [policy]
+  };
 }
