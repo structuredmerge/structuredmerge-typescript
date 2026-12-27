@@ -1,3 +1,4 @@
+import { mergeCoreTemplate } from '@structuredmerge/ast-merge';
 import type {
   ConformanceFeatureProfileView,
   ConformanceFamilyPlanContext,
@@ -269,8 +270,26 @@ export function mergePythonWithBackend(
   dialect: PythonDialect,
   backend: PythonBackend
 ): MergeResult<string> {
-  return mergePythonWithParser(templateSource, destinationSource, dialect, (source, current) =>
-    parsePythonWithBackend(source, current, backend)
+  if (backend !== 'kreuzberg-language-pack' || dialect !== 'python') {
+    return {
+      ok: false,
+      diagnostics: [
+        {
+          severity: 'error',
+          category: 'unsupported_feature',
+          message: 'Unsupported Python backend or dialect.'
+        }
+      ],
+      policies: []
+    };
+  }
+  return mergeCoreTemplate(
+    {
+      family: 'python',
+      parserLanguage: 'python',
+      sources: { incoming: templateSource, current: destinationSource }
+    },
+    destinationWinsArrayPolicy
   );
 }
 
@@ -306,25 +325,5 @@ export function mergePythonAnalyses(
   template: PythonAnalysis,
   destination: PythonAnalysis
 ): MergeResult<string> {
-  const destinationDeclarations = new Map(
-    destination.declarations.map((item) => [item.path, item])
-  );
-  const mergedDeclarationTexts = [
-    ...destination.declarations.map((item) => item.text),
-    ...template.declarations
-      .filter((item) => !destinationDeclarations.has(item.path))
-      .map((item) => item.text)
-  ];
-  const importBlock = destination.imports.map((item) => item.text).join('');
-  const declarationBlock = mergedDeclarationTexts.join('\n').trimEnd();
-  const sections = [importBlock.trimEnd(), declarationBlock].filter(
-    (section) => section.length > 0
-  );
-
-  return {
-    ok: true,
-    diagnostics: [],
-    output: `${sections.join('\n\n').trimEnd()}\n`,
-    policies: [destinationWinsArrayPolicy]
-  };
+  return mergePython(template.source, destination.source, destination.dialect);
 }

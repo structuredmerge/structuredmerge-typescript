@@ -26,7 +26,7 @@ export type CoreParserBackend = 'tslp' | 'rust_syn' | 'typescript_oxc';
 
 export interface CoreOperationRequest {
   readonly family: string;
-  readonly dialect: string;
+  readonly dialect?: string;
   readonly operation: CoreOperation;
   /** Role name (source, incoming/current, base/ours/theirs) to UTF-8 text. */
   readonly sources: Readonly<Record<string, string>>;
