@@ -41,9 +41,8 @@ describe('json-merge', () => {
     );
 
     expect(result.ok).toBe(true);
-    // Destination members keep their place; template-only members are
-    // appended, as in shared fixture json/slice-09-merge.
-    expect(result.output).toBe('{"alpha":{"beta":9,"gamma":2},"epsilon":5,"delta":4}');
+    // The insertion follows its shared template anchor without moving destination members.
+    expect(result.output).toBe('{"alpha":{"beta":9,"gamma":2},"delta":4,"epsilon":5}');
   });
 
   it('preserves the destination array as the baseline array policy', () => {
