@@ -14,7 +14,7 @@
     "url": "https://github.com/structuredmerge/structuredmerge-typescript/issues"
   },
   "dependencies": {
-    "@kreuzberg/tree-sitter-language-pack": "1.6.2",
+    "@kreuzberg/tree-sitter-language-pack": "1.10.9",
     "peggy": "^5.1.1"
   }
 }
