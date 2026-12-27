@@ -30,14 +30,18 @@ describe('typescript-merge', () => {
     ]);
   });
 
-  it('fails closed when import records are raw source text', () => {
+  it('extracts import module identity from the TypeScript syntax tree', () => {
     const result = parseTypeScript(
       "import { foo } from './foo';\n\nexport function greet() {}\n",
       'typescript'
     );
 
-    expect(result.ok).toBe(false);
-    expect(result.diagnostics[0]?.message).toContain('structured import module fields');
+    expect(result.ok).toBe(true);
+    expect(result.analysis?.owners).toContainEqual({
+      path: '/imports/0',
+      ownerKind: 'import',
+      matchKey: './foo'
+    });
   });
 
   it('matches module owners by path equality', () => {

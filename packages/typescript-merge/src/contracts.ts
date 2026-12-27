@@ -1,5 +1,9 @@
 import {
   coreFamilyProfile,
+  coreDiagnostics,
+  coreMergeFailureDiagnostics,
+  executeCoreOperation,
+  type CoreOperationRequest,
   type ConformanceFeatureProfileView,
   type ConformanceFamilyPlanContext,
   type FamilyFeatureProfile,
@@ -307,27 +311,7 @@ export function mergeTypeScriptAnalyses(
   template: TypeScriptAnalysis,
   destination: TypeScriptAnalysis
 ): MergeResult<string> {
-  const destinationDeclarations = new Map(
-    destination.declarations.map((item) => [item.path, item])
-  );
-  const mergedDeclarationTexts = [
-    ...destination.declarations.map((item) => item.text),
-    ...template.declarations
-      .filter((item) => !destinationDeclarations.has(item.path))
-      .map((item) => item.text)
-  ];
-  const importBlock = destination.imports.map((item) => item.text).join('');
-  const declarationBlock = mergedDeclarationTexts.join('\n').trimEnd();
-  const sections = [importBlock.trimEnd(), declarationBlock].filter(
-    (section) => section.length > 0
-  );
-
-  return {
-    ok: true,
-    diagnostics: [],
-    output: `${sections.join('\n\n').trimEnd()}\n`,
-    policies: [destinationWinsArrayPolicy]
-  };
+  return mergeTypeScript(template.source, destination.source, destination.dialect);
 }
 
 export function mergeTypeScriptWithBackend(
@@ -336,7 +320,34 @@ export function mergeTypeScriptWithBackend(
   dialect: TypeScriptDialect,
   backend: TypeScriptBackend
 ): MergeResult<string> {
-  return mergeTypeScriptWithParser(templateSource, destinationSource, dialect, (source, current) =>
-    parseTypeScriptWithBackend(source, current, backend)
-  );
+  if (backend !== 'kreuzberg-language-pack') {
+    return {
+      ok: false,
+      diagnostics: [
+        {
+          severity: 'error',
+          category: 'unsupported_feature',
+          message: `Unsupported TypeScript backend ${backend}.`
+        }
+      ],
+      policies: []
+    };
+  }
+  const request: CoreOperationRequest = {
+    family: 'typescript',
+    dialect,
+    operation: 'merge2',
+    parserLanguage: dialect,
+    sources: { incoming: templateSource, current: destinationSource }
+  };
+  const result = executeCoreOperation(request);
+  if (!result.ok || result.output === undefined) {
+    return { ok: false, diagnostics: coreMergeFailureDiagnostics(request, result), policies: [] };
+  }
+  return {
+    ok: true,
+    output: result.output,
+    diagnostics: coreDiagnostics(result),
+    policies: [destinationWinsArrayPolicy]
+  };
 }
