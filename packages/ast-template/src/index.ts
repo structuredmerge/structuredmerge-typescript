@@ -1375,7 +1375,11 @@ export function defaultFamilyMergeAdapterRegistry(
   }
   if (include('ruby')) {
     registry.ruby = (entry) =>
-      mergeRuby(entry.preparedTemplateContent ?? '', entry.destinationContent ?? '', 'ruby');
+      mergeRuby(
+        entry.preparedTemplateContent ?? '',
+        entry.destinationContent ?? '',
+        entry.classification.fileType === 'gemfile' ? 'gemfile' : 'ruby'
+      );
   }
   return registry;
 }

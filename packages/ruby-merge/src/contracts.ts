@@ -35,7 +35,7 @@ import {
   type ParserRequest
 } from '@structuredmerge/tree-haver';
 
-export type RubyDialect = 'ruby';
+export type RubyDialect = 'ruby' | 'gemfile';
 export type RubyOwnerKind = 'require' | 'declaration';
 
 export interface RubyOwner {
