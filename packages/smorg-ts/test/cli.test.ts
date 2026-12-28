@@ -357,10 +357,10 @@ describe('smorg-ts cli', () => {
     }
   });
 
-  it('includes owned-region placement in merge-driver reports', () => {
-    const ancestor = write('ancestor.json', '{"name":"demo","enabled":true}');
-    const current = write('current.json', '{"name":"demo","enabled":false}');
-    const other = write('other.json', '{"name":"demo","enabled":"yes"}');
+  it('describes the walk in merge-driver reports', () => {
+    const ancestor = write('ancestor.json', '{\n  "name": "demo",\n  "enabled": true\n}\n');
+    const current = write('current.json', '{\n  "name": "demo",\n  "enabled": false\n}\n');
+    const other = write('other.json', '{\n  "name": "demo",\n  "enabled": "yes"\n}\n');
     const reportPath = path.join(dir, 'merge-report.json');
     const stdout = writer();
     const stderr = writer();
@@ -372,24 +372,33 @@ describe('smorg-ts cli', () => {
     );
 
     expect(exit).toBe(exitUnresolvedConflict);
-    const report = JSON.parse(readFileSync(reportPath, 'utf8')) as {
-      render_report: { strategy: string };
-      change_classifications: Array<{ path: string; ours: string; theirs: string }>;
-      owned_regions: Array<{ owner_path: string; region_kind: string }>;
-      profile: { profile_id: string; language: string };
-      formatting_preservation: { line_diff_score: number };
-      default_driver_evaluation: { status: string };
-    };
-    expect(report.render_report.strategy).toBe('owned_region_conflict_markers');
-    expect(report.change_classifications).toEqual([
-      { path: '/enabled', ours: 'edited', theirs: 'edited' }
-    ]);
-    expect(report.owned_regions[0]?.owner_path).toBe('/enabled');
-    expect(report.owned_regions[0]?.region_kind).toBe('node');
-    expect(report.profile.profile_id).toBe('json.keyed-object');
-    expect(report.profile.language).toBe('json');
-    expect(typeof report.formatting_preservation.line_diff_score).toBe('number');
-    expect(typeof report.default_driver_evaluation.status).toBe('string');
+    expect(JSON.parse(readFileSync(reportPath, 'utf8'))).toMatchObject({
+      ok: false,
+      render_report: { strategy: 'core_walk' },
+      profile: { language: 'json' },
+      default_driver_evaluation: { status: 'not_recommended' },
+      diagnostics: [{ category: 'merge_conflict' }]
+    });
+    expect(readFileSync(current, 'utf8')).toMatch(/^\{\n {2}"name": "demo",\n<{7} ours\n/u);
+  });
+
+  it('merges a Go file from its ancestor, so a deletion stays deleted', () => {
+    const source = (...names: readonly string[]): string =>
+      `package a\n${names.map((name) => `\nfunc ${name}() {}\n`).join('')}`;
+    const ancestor = write('ancestor.go', source('one', 'two', 'three'));
+    const current = write('current.go', source('one', 'three'));
+    const other = write('other.go', source('one', 'two', 'three', 'four'));
+    const stdout = writer();
+    const stderr = writer();
+
+    const exit = run(
+      ['merge-driver', ancestor, current, other, 'a.go'],
+      stdout.stream,
+      stderr.stream
+    );
+
+    expect(exit, stderr.output()).toBe(exitSuccess);
+    expect(readFileSync(current, 'utf8')).toBe(source('one', 'three', 'four'));
   });
 
   it('conforms to the git-driver JSON integration fixture in a repository', () => {

@@ -33,6 +33,10 @@ export interface CoreOperationRequest {
   /** Language passed to tree-sitter-language-pack when backend is tslp. */
   readonly parserLanguage?: string;
   readonly backend?: CoreParserBackend;
+  /** The kernel provider, when it is not the family's own `kernel.<family>`. */
+  readonly providerId?: string;
+  /** How long a merge3's conflict markers are; the kernel's default is 7. */
+  readonly conflictMarkerSize?: number;
 }
 
 export interface CoreFamilyProfile {
@@ -65,11 +69,14 @@ const operationNames: Record<string, CoreOperation> = {
   merge_3: 'merge3'
 };
 
-/** The kernel's own profile for a family (`kernel.<family>`), from its catalog. */
-export function coreFamilyProfile(family: string): CoreFamilyProfile | undefined {
+/** A family's kernel profile (`kernel.<family>` unless named), from its catalog. */
+export function coreFamilyProfile(
+  family: string,
+  providerId = `kernel.${family}`
+): CoreFamilyProfile | undefined {
   const profile = coreBinding()
     .operationProfileCatalog()
-    .profiles.find((entry) => entry.providerId === `kernel.${family}`);
+    .profiles.find((entry) => entry.providerId === providerId);
   if (!profile) {
     return undefined;
   }
@@ -114,7 +121,7 @@ function source(role: string, content: string): OperationSource {
   };
 }
 
-function policy(operation: CoreOperation): OperationPolicy {
+function policy({ operation, conflictMarkerSize }: CoreOperationRequest): OperationPolicy {
   switch (operation) {
     case 'analyze':
       return { operation, policy: {} };
@@ -131,13 +138,16 @@ function policy(operation: CoreOperation): OperationPolicy {
     case 'merge3':
       return {
         operation,
-        policy: { render_policy: 'source-preserving', fallback_policy: 'none' }
+        policy: {
+          render_policy: 'source-preserving',
+          ...(conflictMarkerSize === undefined ? {} : { conflict_marker_size: conflictMarkerSize })
+        }
       };
   }
 }
 
 export function executeCoreOperation(request: CoreOperationRequest): OperationResult {
-  const profile = coreFamilyProfile(request.family);
+  const profile = coreFamilyProfile(request.family, request.providerId);
   if (!profile) {
     throw new Error(`structuredmerge-core has no kernel profile for ${request.family}`);
   }
@@ -149,7 +159,7 @@ export function executeCoreOperation(request: CoreOperationRequest): OperationRe
     {
       schema: 'structuredmerge.operation-request/v1',
       requestId: `typescript-${request.family}-${request.operation}`,
-      operation: policy(request.operation),
+      operation: policy(request),
       providerSelection: {
         providerId: profile.providerId,
         family: request.family,
@@ -182,7 +192,8 @@ interface CoreDiagnosticRecord {
 
 /**
  * Projects kernel diagnostics into the portable vocabulary. A parse failure in
- * the directional "current" role is the destination's parse error.
+ * the directional "current" role is the destination's parse error; in a merge3
+ * the message names the revision.
  */
 export function coreDiagnostics(result: OperationResult): Diagnostic[] {
   return result.diagnostics.map((entry) => {
@@ -191,13 +202,18 @@ export function coreDiagnostics(result: OperationResult): Diagnostic[] {
       (entry as { migration?: CoreDiagnosticRecord }).migration ??
       (entry as CoreDiagnosticRecord);
     let category = (record.category ?? 'unsupported_feature') as DiagnosticCategory;
-    if (category === 'parse_error' && record.source_refs?.some((ref) => ref.role === 'current')) {
-      category = 'destination_parse_error';
+    let message = record.message ?? '';
+    if (category === 'parse_error') {
+      const [ref] = record.source_refs ?? [];
+      if (ref?.role === 'current') category = 'destination_parse_error';
+      if (['base', 'ours', 'theirs'].includes(ref?.role ?? '')) {
+        message = `${ref.role} parse error: ${message}`;
+      }
     }
     return {
       severity: (record.severity ?? 'error') as DiagnosticSeverity,
       category,
-      message: record.message ?? ''
+      message
     };
   });
 }
