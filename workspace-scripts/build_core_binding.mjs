@@ -56,7 +56,17 @@ run(
 
 // Grammars the core-backed families parse with. Preparing them here keeps the
 // first test run from paying the download inside a test timeout.
-for (const language of ['json', 'json5', 'yaml', 'rust', 'typescript', 'tsx', 'ruby', 'toml']) {
+for (const language of [
+  'json',
+  'json5',
+  'yaml',
+  'rust',
+  'typescript',
+  'tsx',
+  'ruby',
+  'toml',
+  'python'
+]) {
   run(
     'cargo',
     [

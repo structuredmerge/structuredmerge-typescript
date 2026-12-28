@@ -41,7 +41,7 @@ describe('python-merge', () => {
     expect(result.unmatchedDestination).toEqual([]);
   });
 
-  it('merges destination imports and declaration text', () => {
+  it('adds a template class before its shared function anchor', () => {
     const result = mergePython(
       'class Greeter:\n    pass\n\ndef format_name(name):\n    return name.title()\n',
       'def format_name(name):\n    return name\n',
@@ -50,7 +50,7 @@ describe('python-merge', () => {
 
     expect(result.ok).toBe(true);
     expect(result.output).toBe(
-      'def format_name(name):\n    return name\n\nclass Greeter:\n    pass\n'
+      'class Greeter:\n    pass\n\ndef format_name(name):\n    return name\n'
     );
   });
 

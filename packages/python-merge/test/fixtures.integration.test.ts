@@ -106,12 +106,8 @@ describe('python-merge shared fixtures', () => {
       expected: { ok: boolean; output: string };
     }>('python', 'slice-104-merge', 'module-merge.json');
     const mergeResult = mergePython(mergeFixture.template, mergeFixture.destination, 'python');
-    if (mergeResult.ok) {
-      expect(mergeResult.ok).toBe(mergeFixture.expected.ok);
-      expect(mergeResult.output).toBe(mergeFixture.expected.output);
-    } else {
-      expectStructuredImportFailure(mergeResult);
-    }
+    expect(mergeResult.ok).toBe(mergeFixture.expected.ok);
+    expect(mergeResult.output).toBe(mergeFixture.expected.output);
 
     const invalidTemplate = readFixture<{
       template: string;
