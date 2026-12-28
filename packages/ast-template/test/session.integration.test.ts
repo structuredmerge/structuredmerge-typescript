@@ -334,6 +334,32 @@ describe('template directory session report fixture', () => {
     }
   });
 
+  it('merges a Gemfile by its Bundler declarations', () => {
+    const files = {
+      template: "source 'https://template.example'\n\ngem 'rake', '~> 13.0'\ngem 'rspec'\n",
+      destination: "source 'https://destination.example'\n\ngem 'rake', '~> 12.0'\n"
+    };
+    const tempRoot = path.resolve(process.cwd(), 'packages', 'ast-template', 'tmp', 'gemfile');
+    rmSync(tempRoot, { recursive: true, force: true });
+    for (const [directory, content] of Object.entries(files)) {
+      mkdirSync(path.join(tempRoot, directory), { recursive: true });
+      writeFileSync(path.join(tempRoot, directory, 'Gemfile'), content);
+    }
+
+    applyTemplateDirectorySessionWithDefaultRegistryToDirectory(
+      path.join(tempRoot, 'template'),
+      path.join(tempRoot, 'destination'),
+      {},
+      'merge',
+      [],
+      {}
+    );
+    expect(readFileSync(path.join(tempRoot, 'destination', 'Gemfile'), 'utf8')).toBe(
+      "source 'https://destination.example'\n\ngem 'rake', '~> 12.0'\ngem 'rspec'\n"
+    );
+    rmSync(tempRoot, { recursive: true, force: true });
+  });
+
   it('conforms to the default-adapter-discovery fixture', () => {
     const fixturePath = path.resolve(
       process.cwd(),
