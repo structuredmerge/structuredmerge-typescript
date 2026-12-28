@@ -65,7 +65,14 @@ for (const language of [
   'tsx',
   'ruby',
   'toml',
-  'python'
+  'python',
+  'c',
+  'cpp',
+  'csharp',
+  'go',
+  'java',
+  'javascript',
+  'markdown'
 ]) {
   run(
     'cargo',

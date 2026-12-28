@@ -64,7 +64,7 @@ describe('python-merge', () => {
     expect(pythonFeatureProfile()).toEqual({
       family: 'python',
       supportedDialects: ['python'],
-      supportedPolicies: [{ surface: 'array', name: 'destination_wins_array' }]
+      supportedPolicies: [{ surface: 'array', name: 'destination_preferred_array' }]
     });
   });
 });

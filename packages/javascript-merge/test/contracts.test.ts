@@ -75,7 +75,16 @@ describe('javascript-merge', () => {
     expect(javaScriptFeatureProfile()).toEqual({
       family: 'javascript',
       supportedDialects: ['javascript'],
-      supportedPolicies: [{ surface: 'array', name: 'destination_wins_array' }]
+      supportedPolicies: [{ surface: 'array', name: 'destination_preferred_array' }]
     });
+  });
+
+  it('keeps everything in the destination', () => {
+    const destination = 'const limit = 1;\n\n// note é\nfunction own() {}\n\nstart(limit);\n';
+    const result = mergeJavaScript('function added() {}\n', destination, 'javascript');
+    expect(result.ok).toBe(true);
+    for (const line of [...destination.split('\n'), 'function added() {}']) {
+      expect(result.output).toContain(line);
+    }
   });
 });

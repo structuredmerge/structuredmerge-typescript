@@ -1,3 +1,4 @@
+import { mergeCoreTemplate } from '@structuredmerge/ast-merge';
 import type {
   ConformanceFeatureProfileView,
   ConformanceFamilyPlanContext,
@@ -13,8 +14,7 @@ import {
   structuredImportSourceDiagnostics,
   type BackendReference,
   type ParserRequest,
-  type ProcessRequest,
-  type ProcessSpan
+  type ProcessRequest
 } from '@structuredmerge/tree-haver';
 
 export type GoDialect = 'go';
@@ -24,13 +24,11 @@ export type GoOwnerKind = 'import' | 'declaration';
 interface ModuleImport {
   readonly path: string;
   readonly matchKey: string;
-  readonly text: string;
 }
 
 interface ModuleDeclaration {
   readonly path: string;
   readonly matchKey: string;
-  readonly text: string;
 }
 
 export interface GoOwner {
@@ -71,9 +69,9 @@ export interface GoBackendFeatureProfile extends ConformanceFeatureProfileView {
   readonly supportsDialects: true;
 }
 
-const destinationWinsArrayPolicy: PolicyReference = {
+const destinationPreferredArrayPolicy: PolicyReference = {
   surface: 'array',
-  name: 'destination_wins_array'
+  name: 'destination_preferred_array'
 };
 
 function goParseRequest(source: string): ParserRequest {
@@ -82,23 +80,6 @@ function goParseRequest(source: string): ParserRequest {
 
 function goProcessRequest(source: string): ProcessRequest {
   return { source, language: 'go' };
-}
-
-function sliceSpan(source: string, span: ProcessSpan): string {
-  return source.slice(span.startByte, span.endByte).trim();
-}
-
-function lineAnchoredSlice(source: string, span: ProcessSpan): string {
-  const lineStart = source.lastIndexOf('\n', Math.max(0, span.startByte - 1)) + 1;
-  return source.slice(lineStart, span.endByte).trim();
-}
-
-function declarationText(source: string, span: ProcessSpan): string {
-  return `${lineAnchoredSlice(source, span)}\n`;
-}
-
-function importText(source: string, span: ProcessSpan): string {
-  return `${sliceSpan(source, span)}\n`;
 }
 
 function analyzeGoModule(source: string): ParseResult<GoAnalysis> {
@@ -116,31 +97,15 @@ function analyzeGoModule(source: string): ParseResult<GoAnalysis> {
     return { ok: false, diagnostics: importDiagnostics };
   }
 
-  const dedupedImports = new Map<string, ModuleImport>();
-  for (const item of processed.analysis.imports) {
-    const matchKey = item.source;
-    const candidate: ModuleImport = {
-      path: '',
-      matchKey,
-      text: importText(source, item.span)
-    };
-    const current = dedupedImports.get(matchKey);
-    if (!current || candidate.text.length > current.text.length) {
-      dedupedImports.set(matchKey, candidate);
-    }
-  }
-
-  const imports = [...dedupedImports.values()].map((item, index) => ({
-    ...item,
-    path: `/imports/${index}`
-  }));
+  const imports = [...new Set(processed.analysis.imports.map((item) => item.source))].map(
+    (matchKey, index) => ({ path: `/imports/${index}`, matchKey })
+  );
 
   const declarations = processed.analysis.structure
     .filter((item) => item.name)
     .map((item) => ({
       path: `/declarations/${item.name!}`,
-      matchKey: item.name!,
-      text: declarationText(source, item.span)
+      matchKey: item.name!
     }))
     .sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
 
@@ -174,7 +139,7 @@ export function goFeatureProfile(): GoFeatureProfile {
   return {
     family: 'go',
     supportedDialects: ['go'],
-    supportedPolicies: [destinationWinsArrayPolicy]
+    supportedPolicies: [destinationPreferredArrayPolicy]
   };
 }
 
@@ -185,7 +150,7 @@ export function goBackendFeatureProfile(
     backend,
     backendRef: KREUZBERG_LANGUAGE_PACK_BACKEND,
     supportsDialects: true,
-    supportedPolicies: [destinationWinsArrayPolicy]
+    supportedPolicies: [destinationPreferredArrayPolicy]
   };
 }
 
@@ -229,48 +194,30 @@ export function matchGoOwners(template: GoAnalysis, destination: GoAnalysis): Go
   };
 }
 
+const SNIPPET_PACKAGE = 'package structuredmergesnippet\n\n';
+
+/** The kernel merges whole Go files, so a snippet needs a package clause. */
+function isGoSnippet(source: string): boolean {
+  return !/^(?:\s|;|\/\/[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*package\b/.test(source);
+}
+
 export function mergeGo(
   templateSource: string,
   destinationSource: string,
   dialect: GoDialect
 ): MergeResult<string> {
-  const template = parseGo(templateSource, dialect);
-  if (!template.ok || !template.analysis) {
-    return { ok: false, diagnostics: template.diagnostics, policies: [] };
-  }
-
-  const destination = parseGo(destinationSource, dialect);
-  if (!destination.ok || !destination.analysis) {
-    return {
-      ok: false,
-      diagnostics: destination.diagnostics.map((diagnostic) => ({
-        ...diagnostic,
-        category:
-          diagnostic.category === 'parse_error' ? 'destination_parse_error' : diagnostic.category
-      })),
-      policies: []
-    };
-  }
-
-  const destinationDeclarations = new Map(
-    destination.analysis.declarations.map((item) => [item.path, item])
+  const prefix =
+    isGoSnippet(templateSource) && isGoSnippet(destinationSource) ? SNIPPET_PACKAGE : '';
+  const result = mergeCoreTemplate(
+    {
+      family: 'go',
+      dialect,
+      parserLanguage: 'go',
+      sources: { incoming: prefix + templateSource, current: prefix + destinationSource }
+    },
+    destinationPreferredArrayPolicy
   );
-  const mergedDeclarationTexts = [
-    ...destination.analysis.declarations.map((item) => item.text),
-    ...template.analysis.declarations
-      .filter((item) => !destinationDeclarations.has(item.path))
-      .map((item) => item.text)
-  ];
-  const importBlock = destination.analysis.imports.map((item) => item.text).join('');
-  const declarationBlock = mergedDeclarationTexts.join('\n').trimEnd();
-  const sections = [importBlock.trimEnd(), declarationBlock].filter(
-    (section) => section.length > 0
-  );
-
-  return {
-    ok: true,
-    diagnostics: [],
-    output: `${sections.join('\n\n').trimEnd()}\n`,
-    policies: [destinationWinsArrayPolicy]
-  };
+  return result.output === undefined
+    ? result
+    : { ...result, output: result.output.slice(prefix.length) };
 }

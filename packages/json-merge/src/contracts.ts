@@ -69,9 +69,9 @@ export interface JsonFeatureProfile extends FamilyFeatureProfile {
   readonly supportedPolicies: readonly PolicyReference[];
 }
 
-const destinationWinsArrayPolicy: PolicyReference = {
+const destinationPreferredArrayPolicy: PolicyReference = {
   surface: 'array',
-  name: 'destination_wins_array'
+  name: 'destination_preferred_array'
 };
 
 // Strict JSON uses the json grammar; JSONC and JSON5 use the json5 grammar,
@@ -85,7 +85,7 @@ export function jsonFeatureProfile(): JsonFeatureProfile {
   return {
     family: 'json',
     supportedDialects: (coreFamilyProfile('json')?.dialects ?? ['json']) as JsonDialect[],
-    supportedPolicies: [destinationWinsArrayPolicy]
+    supportedPolicies: [destinationPreferredArrayPolicy]
   };
 }
 
@@ -382,7 +382,7 @@ export function mergeJson(
   return {
     ok: true,
     diagnostics: [],
-    policies: [destinationWinsArrayPolicy],
+    policies: [destinationPreferredArrayPolicy],
     output: result.output
   };
 }

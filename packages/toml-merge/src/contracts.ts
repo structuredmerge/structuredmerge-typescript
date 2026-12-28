@@ -82,9 +82,9 @@ export interface TomlBackendFeatureProfile extends TomlFeatureProfile {
   readonly backendRef: BackendReference;
 }
 
-const destinationWinsArrayPolicy: PolicyReference = {
+const destinationPreferredArrayPolicy: PolicyReference = {
   surface: 'array',
-  name: 'destination_wins_array'
+  name: 'destination_preferred_array'
 };
 
 class TomlParseError extends Error {}
@@ -101,7 +101,7 @@ export function tomlFeatureProfile(): TomlFeatureProfile {
   return {
     family: 'toml',
     supportedDialects: ['toml'],
-    supportedPolicies: [destinationWinsArrayPolicy]
+    supportedPolicies: [destinationPreferredArrayPolicy]
   };
 }
 
@@ -544,6 +544,6 @@ export function mergeToml(
       dialect,
       sources: { incoming: templateSource, current: destinationSource }
     },
-    destinationWinsArrayPolicy
+    destinationPreferredArrayPolicy
   );
 }

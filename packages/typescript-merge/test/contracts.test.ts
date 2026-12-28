@@ -89,7 +89,7 @@ describe('typescript-merge', () => {
     expect(typeScriptFeatureProfile()).toEqual({
       family: 'typescript',
       supportedDialects: ['typescript', 'tsx'],
-      supportedPolicies: [{ surface: 'array', name: 'destination_wins_array' }]
+      supportedPolicies: [{ surface: 'array', name: 'destination_preferred_array' }]
     });
   });
 });

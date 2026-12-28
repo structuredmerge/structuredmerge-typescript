@@ -250,7 +250,7 @@ export function coreMergeFailureDiagnostics(
 /** Merges the original source buffers with the shared directional walk. */
 export function mergeCoreTemplate(
   request: Omit<CoreOperationRequest, 'operation'>,
-  policy: PolicyReference
+  ...policies: readonly PolicyReference[]
 ): MergeResult<string> {
   const operation: CoreOperationRequest = { ...request, operation: 'merge2' };
   const result = executeCoreOperation(operation);
@@ -261,6 +261,6 @@ export function mergeCoreTemplate(
     ok: true,
     output: result.output,
     diagnostics: coreDiagnostics(result),
-    policies: [policy]
+    policies
   };
 }

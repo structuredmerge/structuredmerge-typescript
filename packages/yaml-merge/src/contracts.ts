@@ -84,9 +84,9 @@ export interface YamlBackendFeatureProfile extends YamlFeatureProfile {
   readonly backendRef: BackendReference;
 }
 
-const destinationWinsArrayPolicy: PolicyReference = {
+const destinationPreferredArrayPolicy: PolicyReference = {
   surface: 'array',
-  name: 'destination_wins_array'
+  name: 'destination_preferred_array'
 };
 
 function parseError(message: string): Diagnostic {
@@ -101,7 +101,7 @@ export function yamlFeatureProfile(): YamlFeatureProfile {
   return {
     family: 'yaml',
     supportedDialects: ['yaml'],
-    supportedPolicies: [destinationWinsArrayPolicy]
+    supportedPolicies: [destinationPreferredArrayPolicy]
   };
 }
 
@@ -254,46 +254,6 @@ function collectYamlOwners(mapping: YamlMapping, prefix = ''): YamlOwner[] {
   return owners;
 }
 
-function mergeYamlMappings(template: YamlMapping, destination: YamlMapping): YamlMapping {
-  const merged: YamlMapping = {};
-  const keys = [
-    ...Object.keys(template),
-    ...Object.keys(destination).filter((key) => !(key in template))
-  ];
-
-  for (const key of keys) {
-    const templateValue = template[key];
-    const destinationValue = destination[key];
-
-    if (templateValue === undefined) {
-      merged[key] = destinationValue;
-      continue;
-    }
-
-    if (destinationValue === undefined) {
-      merged[key] = templateValue;
-      continue;
-    }
-
-    if (
-      typeof templateValue === 'object' &&
-      !Array.isArray(templateValue) &&
-      typeof destinationValue === 'object' &&
-      !Array.isArray(destinationValue)
-    ) {
-      merged[key] = mergeYamlMappings(
-        templateValue as YamlMapping,
-        destinationValue as YamlMapping
-      );
-      continue;
-    }
-
-    merged[key] = destinationValue;
-  }
-
-  return merged;
-}
-
 export function analyzeYamlParsedDocument(parsed: unknown): ParseResult<YamlAnalysis> {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return {
@@ -318,31 +278,6 @@ export function analyzeYamlParsedDocument(parsed: unknown): ParseResult<YamlAnal
       owners: collectYamlOwners(validated.value as YamlMapping)
     },
     policies: []
-  };
-}
-
-function parseYamlMapping(source: string): ParseResult<YamlMapping> {
-  const document = parseDocument(source, { uniqueKeys: false, merge: false });
-
-  if (document.errors.length > 0) {
-    return {
-      ok: false,
-      diagnostics: [parseError(document.errors[0]?.message ?? 'YAML parse failed.')]
-    };
-  }
-
-  const analyzed = analyzeYamlParsedDocument(document.toJS());
-  if (!analyzed.ok || !analyzed.analysis) {
-    return { ok: false, diagnostics: analyzed.diagnostics };
-  }
-
-  return {
-    ok: true,
-    diagnostics: [],
-    analysis: parseDocument(analyzed.analysis.normalizedSource, {
-      uniqueKeys: false,
-      merge: false
-    }).toJS() as YamlMapping
   };
 }
 
@@ -472,33 +407,4 @@ export function mergeYamlWithParser(
   }
 
   return mergeYamlTemplateWithCore(templateSource, destinationSource);
-}
-
-export function mergeYamlAnalyses(
-  template: YamlAnalysis,
-  destination: YamlAnalysis
-): MergeResult<string> {
-  const templateMapping = parseYamlMapping(template.normalizedSource);
-  const destinationMapping = parseYamlMapping(destination.normalizedSource);
-  if (!templateMapping.ok || !templateMapping.analysis) {
-    return { ok: false, diagnostics: templateMapping.diagnostics, policies: [] };
-  }
-  if (!destinationMapping.ok || !destinationMapping.analysis) {
-    return {
-      ok: false,
-      diagnostics: destinationMapping.diagnostics.map((diagnostic) => ({
-        ...diagnostic,
-        category:
-          diagnostic.category === 'parse_error' ? 'destination_parse_error' : diagnostic.category
-      })),
-      policies: []
-    };
-  }
-
-  return {
-    ok: true,
-    diagnostics: [],
-    output: canonicalYaml(mergeYamlMappings(templateMapping.analysis, destinationMapping.analysis)),
-    policies: [destinationWinsArrayPolicy]
-  };
 }

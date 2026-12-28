@@ -7,8 +7,6 @@ export {
   cPlanContext,
   matchCOwners,
   mergeC,
-  mergeCWithBackend,
-  mergeCWithParser,
   parseC,
   parseCWithBackend
 } from './contracts';

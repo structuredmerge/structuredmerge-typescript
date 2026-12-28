@@ -62,7 +62,26 @@ describe('cpp-merge', () => {
     expect(cppFeatureProfile()).toEqual({
       family: 'cpp',
       supportedDialects: ['cpp'],
-      supportedPolicies: [{ surface: 'array', name: 'destination_wins_array' }]
+      supportedPolicies: [{ surface: 'array', name: 'destination_preferred_array' }]
     });
+  });
+
+  it('keeps everything in the destination and its order', () => {
+    for (const content of [
+      '#ifdef FLAG\nint kept(void) { return 2; }\n#endif\n',
+      'int counter = 3;\n',
+      'struct Point { int x; };\n',
+      '/* licença */\n',
+      'namespace n {\nint kept() { return 2; }\n}\n'
+    ]) {
+      const destination = `${content}\nstatic int z(void) { return 1; }\n\nint a(void) { return z(); }\n`;
+      const result = mergeCpp('int added(void) { return 1; }\n', destination, 'cpp');
+      expect(result.ok, content).toBe(true);
+      const lines = result.output!.split('\n').filter((line) => line !== '');
+      expect(lines).toContain('int added(void) { return 1; }');
+      expect(lines.filter((line) => !line.startsWith('int added'))).toEqual(
+        destination.split('\n').filter((line) => line !== '')
+      );
+    }
   });
 });

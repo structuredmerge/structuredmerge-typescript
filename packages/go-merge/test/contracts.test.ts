@@ -49,7 +49,7 @@ describe('go-merge', () => {
 
     expect(result.ok).toBe(true);
     expect(result.output).toBe(
-      'func Greet(name string) string {\n  return name\n}\n\nfunc FormatName(name string) string {\n  return name\n}\n'
+      'func FormatName(name string) string {\n  return name\n}\n\nfunc Greet(name string) string {\n  return name\n}\n'
     );
   });
 
@@ -67,7 +67,17 @@ describe('go-merge', () => {
     expect(goFeatureProfile()).toEqual({
       family: 'go',
       supportedDialects: ['go'],
-      supportedPolicies: [{ surface: 'array', name: 'destination_wins_array' }]
+      supportedPolicies: [{ surface: 'array', name: 'destination_preferred_array' }]
     });
+  });
+
+  it('keeps everything in the destination', () => {
+    const destination =
+      '// Package p é.\npackage p\n\nvar limit = 1\n\n// Own stays.\nfunc Own() int { return limit }\n';
+    const result = mergeGo('package p\n\nfunc Added() {}\n', destination, 'go');
+    expect(result.ok).toBe(true);
+    for (const line of [...destination.split('\n'), 'func Added() {}']) {
+      expect(result.output).toContain(line);
+    }
   });
 });

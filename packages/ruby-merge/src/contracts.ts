@@ -84,9 +84,9 @@ type DelegatedChildApplyPlan = ReturnType<typeof astDelegatedChildApplyPlan>;
 
 export type RubyBackend = 'kreuzberg-language-pack';
 
-const destinationWinsArrayPolicy: PolicyReference = {
+const destinationPreferredArrayPolicy: PolicyReference = {
   surface: 'array',
-  name: 'destination_wins_array'
+  name: 'destination_preferred_array'
 };
 
 const requirePattern = /^\s*require(?:_relative)?\s+["']([^"']+)["']/;
@@ -286,7 +286,7 @@ export function applyRubyDelegatedChildOutputs(
     ok: true,
     diagnostics: [],
     output: `${lines.join('\n').replace(/\n+$/, '')}\n`,
-    policies: [destinationWinsArrayPolicy]
+    policies: [destinationPreferredArrayPolicy]
   };
 }
 
@@ -607,7 +607,7 @@ export function rubyFeatureProfile(): RubyFeatureProfile {
   return {
     family: 'ruby',
     supportedDialects: ['ruby'],
-    supportedPolicies: [destinationWinsArrayPolicy]
+    supportedPolicies: [destinationPreferredArrayPolicy]
   };
 }
 
@@ -693,7 +693,7 @@ export function mergeRuby(
     ok: true,
     output: result.output,
     diagnostics: coreDiagnostics(result),
-    policies: [destinationWinsArrayPolicy]
+    policies: [destinationPreferredArrayPolicy]
   };
 }
 
