@@ -18,6 +18,7 @@ export function mergeEngineFromEnvironment(
 }
 
 export type DiagnosticCategory =
+  | 'merge_conflict'
   | 'parse_error'
   | 'destination_parse_error'
   | 'unsupported_feature'

@@ -423,15 +423,6 @@ importers:
       '@structuredmerge/ast-merge-git':
         specifier: workspace:*
         version: link:../ast-merge-git
-      '@structuredmerge/go-merge':
-        specifier: workspace:*
-        version: link:../go-merge
-      '@structuredmerge/json-merge':
-        specifier: workspace:*
-        version: link:../json-merge
-      '@structuredmerge/plain-merge':
-        specifier: workspace:*
-        version: link:../plain-merge
 
   packages/toml-merge:
     dependencies:

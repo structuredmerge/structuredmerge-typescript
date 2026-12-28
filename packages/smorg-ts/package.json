@@ -18,9 +18,6 @@
   },
   "dependencies": {
     "@structuredmerge/ast-merge": "workspace:*",
-    "@structuredmerge/ast-merge-git": "workspace:*",
-    "@structuredmerge/go-merge": "workspace:*",
-    "@structuredmerge/json-merge": "workspace:*",
-    "@structuredmerge/plain-merge": "workspace:*"
+    "@structuredmerge/ast-merge-git": "workspace:*"
   }
 }

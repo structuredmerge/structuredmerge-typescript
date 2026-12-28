@@ -72,7 +72,9 @@ for (const language of [
   'go',
   'java',
   'javascript',
-  'markdown'
+  'markdown',
+  'bash',
+  'rbs'
 ]) {
   run(
     'cargo',

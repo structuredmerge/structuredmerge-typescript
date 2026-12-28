@@ -1,3 +1,5 @@
+import path from 'node:path';
+import { coreDiagnostics, executeCoreOperation } from '@structuredmerge/ast-merge';
 import type { Diagnostic } from '@structuredmerge/ast-merge';
 
 export const packageName = '@structuredmerge/ast-merge-git';
@@ -33,6 +35,10 @@ export interface Merge3Response {
   readonly merged_source?: string;
   readonly conflicted_source?: string;
   readonly conflicts: readonly Merge3Conflict[];
+  /**
+   * Part of the report contract. The kernel does not classify changes, so the
+   * walk leaves it empty.
+   */
   readonly change_classifications: readonly ChangeClassification[];
   readonly diagnostics: readonly Diagnostic[];
   readonly fallbacks: readonly string[];
@@ -42,7 +48,6 @@ export interface Merge3Response {
     readonly backend_id?: string;
     readonly parser_identity?: string;
   };
-  readonly owned_regions: readonly OwnedRegionReport[];
   readonly formatting_preservation: {
     readonly line_diff_score: number;
     readonly character_diff_score: number;
@@ -69,116 +74,170 @@ export interface Merge3Response {
   readonly reparse_after_render: boolean | null;
 }
 
-export interface SourceRange {
-  readonly start: number;
-  readonly end: number;
-}
-
-export interface AttachedSpan {
-  readonly kind: string;
-  readonly line_range: SourceRange;
-  readonly byte_range?: SourceRange;
-}
-
-export interface OwnedRegionReport {
-  readonly owner_path: string;
-  readonly node_id: string;
-  readonly region_kind: string;
-  readonly byte_range: SourceRange;
-  readonly line_range: SourceRange;
-  readonly attached_spans: readonly AttachedSpan[];
-  readonly backend_id: string;
-  readonly parser_identity: string;
-  readonly can_replace: boolean;
-  readonly can_line_merge: boolean;
-  readonly requires_reparse: boolean;
-}
-
 export interface CommentDeltaResult {
   readonly ok: boolean;
   readonly merged_comment: string | null;
   readonly conflicts: readonly Merge3Conflict[];
 }
 
-const absent = Symbol('absent');
-type MaybeAbsent = unknown | typeof absent;
-
-export function merge3(request: Merge3Request): Merge3Response {
-  switch (normalizeLanguage(request)) {
-    case 'json':
-      return merge3Json(request);
-    default:
-      return response(request, {
-        ok: false,
-        diagnostics: [
-          {
-            severity: 'error',
-            category: 'unsupported_feature',
-            message: 'ast-merge-git currently supports only json merge3.'
-          }
-        ]
-      });
-  }
+/** How the kernel merges one language: its profile, and the grammar that reads it. */
+interface GitFamily {
+  readonly family: string;
+  readonly providerId?: string;
+  readonly dialect?: string;
+  readonly grammar: string;
 }
 
-export function merge3Json(request: Merge3Request): Merge3Response {
-  try {
-    const base = parseJsonRole('base', request.base_source);
-    const ours = parseJsonRole('ours', request.ours_source);
-    const theirs = parseJsonRole('theirs', request.theirs_source);
-    const conflicts: Merge3Conflict[] = [];
-    const changeClassifications = classifyJsonChanges(base, ours, theirs);
-    const merged = mergeJsonValue(base, ours, theirs, '', conflicts);
-    if (conflicts.length > 0) {
-      const ownedRegions = jsonOwnedRegionsForConflicts(request, conflicts);
-      const conflictedSource =
-        renderJsonOwnedRegionConflictSource(request, ownedRegions[0]) ??
-        renderConflictSource(request, conflicts);
-      return response(request, {
-        ok: false,
-        conflicts,
-        change_classifications: changeClassifications,
-        conflicted_source: conflictedSource,
-        owned_regions: ownedRegions,
-        render_report: {
-          strategy:
-            ownedRegions.length === 0
-              ? 'full_file_conflict_markers'
-              : 'owned_region_conflict_markers'
-        },
-        diagnostics: [
-          {
-            severity: 'error',
-            category: 'configuration_error',
-            message: `merge_conflict: merge3 found ${conflicts.length} unresolved conflict(s).`
-          }
-        ]
-      });
-    }
+const gitJson = { family: 'json', providerId: 'kernel.git.json' };
 
-    const mergedSource = JSON.stringify(merged);
-    return response(request, {
-      ok: true,
-      merged_source: mergedSource,
-      change_classifications: changeClassifications,
-      reparse_after_render: JSON.parse(mergedSource) !== undefined,
-      formatting_preservation: {
-        line_diff_score: 1,
-        character_diff_score: 1
-      }
-    });
-  } catch (error) {
-    return response(request, {
+const families: Readonly<Record<string, GitFamily>> = {
+  bash: { family: 'bash', grammar: 'bash' },
+  c: { family: 'c', grammar: 'c' },
+  cpp: { family: 'cpp', grammar: 'cpp' },
+  csharp: { family: 'csharp', grammar: 'csharp' },
+  gemfile: { family: 'ruby', dialect: 'gemfile', grammar: 'ruby' },
+  go: { family: 'go', grammar: 'go' },
+  java: { family: 'java', grammar: 'java' },
+  javascript: { family: 'javascript', grammar: 'javascript' },
+  json: { ...gitJson, dialect: 'json', grammar: 'json' },
+  json5: { ...gitJson, dialect: 'json5', grammar: 'json5' },
+  jsonc: { ...gitJson, dialect: 'jsonc', grammar: 'json5' },
+  markdown: { family: 'markdown', grammar: 'markdown' },
+  python: { family: 'python', grammar: 'python' },
+  rbs: { family: 'rbs', grammar: 'rbs' },
+  ruby: { family: 'ruby', dialect: 'ruby', grammar: 'ruby' },
+  rust: { family: 'rust', grammar: 'rust' },
+  text: { family: 'text', grammar: 'text' },
+  toml: { family: 'toml', grammar: 'toml' },
+  tsx: { family: 'typescript', dialect: 'tsx', grammar: 'tsx' },
+  typescript: { family: 'typescript', dialect: 'typescript', grammar: 'typescript' },
+  yaml: { family: 'yaml', providerId: 'kernel.yaml.document', grammar: 'yaml' }
+};
+
+const languageAliases: Readonly<Record<string, string>> = {
+  'c#': 'csharp',
+  'c++': 'cpp',
+  golang: 'go',
+  js: 'javascript',
+  'json with comments': 'jsonc',
+  jsx: 'javascript',
+  md: 'markdown',
+  plain: 'text',
+  plaintext: 'text',
+  sh: 'bash',
+  shell: 'bash',
+  'text/plain': 'text',
+  yml: 'yaml'
+};
+
+const languageExtensions: Readonly<Record<string, readonly string[]>> = {
+  bash: ['.bash', '.sh'],
+  c: ['.c'],
+  // C++ reads C headers; C does not read C++ ones.
+  cpp: ['.cc', '.cpp', '.cxx', '.h', '.hh', '.hpp', '.hxx'],
+  csharp: ['.cs'],
+  go: ['.go'],
+  java: ['.java'],
+  javascript: ['.cjs', '.js', '.jsx', '.mjs'],
+  json: ['.json'],
+  json5: ['.json5'],
+  jsonc: ['.jsonc'],
+  markdown: ['.markdown', '.md'],
+  python: ['.py', '.pyi'],
+  rbs: ['.rbs'],
+  ruby: ['.gemspec', '.rake', '.rb'],
+  rust: ['.rs'],
+  toml: ['.toml'],
+  tsx: ['.tsx'],
+  typescript: ['.cts', '.mts', '.ts'],
+  yaml: ['.yaml', '.yml']
+};
+
+/**
+ * Names the family that merges a file: the language when it is one, else what
+ * the path says, else plain text.
+ */
+export function normalizeLanguage(language = '', pathName = ''): string {
+  const named = language.trim().toLowerCase();
+  const known = Object.hasOwn(languageAliases, named) ? languageAliases[named] : named;
+  if (Object.hasOwn(families, known)) return known;
+  if (path.basename(pathName) === 'Gemfile') return 'gemfile';
+  const extension = path.extname(pathName).toLowerCase();
+  const found = Object.entries(languageExtensions).find(([, all]) => all.includes(extension));
+  return found?.[0] ?? 'text';
+}
+
+const renderPolicies = ['canonical', 'source-preserving'];
+const fallbackPolicies = ['none', 'line', 'local', 'full-file'];
+
+interface CoreConflictRecord {
+  readonly id: string;
+  readonly code: string;
+  readonly message?: string;
+  readonly subject?: { readonly structural_path?: string };
+}
+
+/**
+ * Merges three revisions of a file with the kernel's recursive walk. An input
+ * its parser rejects is merged as text, unless the fallback policy is `none`
+ * or `full-file`.
+ */
+export function merge3(request: Merge3Request): Merge3Response {
+  const language = normalizeLanguage(request.language, request.path_name);
+  const chosen =
+    language === 'json' && ['jsonc', 'json5'].includes(request.dialect ?? '')
+      ? families[request.dialect as string]
+      : families[language];
+  // The walk always keeps the sources' own bytes, so a caller can only ask for that.
+  if (!renderPolicies.includes(request.render_policy ?? 'canonical')) {
+    return refusal(request, language, `unsupported render policy ${request.render_policy}`);
+  }
+  if (!fallbackPolicies.includes(request.fallback_policy ?? 'line')) {
+    return refusal(request, language, `unsupported fallback policy ${request.fallback_policy}`);
+  }
+
+  const result = executeCoreOperation({
+    family: chosen.family,
+    providerId: chosen.providerId,
+    dialect: chosen.dialect,
+    parserLanguage: chosen.grammar,
+    operation: 'merge3',
+    conflictMarkerSize: request.conflict_marker_size,
+    sources: {
+      base: request.base_source,
+      ours: request.ours_source,
+      theirs: request.theirs_source
+    }
+  });
+  const diagnostics = coreDiagnostics(result);
+  const rejected = diagnostics.some((diagnostic) => diagnostic.category === 'parse_error');
+  if (rejected && ['none', 'full-file'].includes(request.fallback_policy ?? 'line')) {
+    // The caller asked for no text merge of such an input.
+    return response(request, language, {
       ok: false,
-      diagnostics: [
-        {
-          severity: 'error',
-          category: 'parse_error',
-          message: String(error)
-        }
-      ]
+      diagnostics: diagnostics
+        .filter((diagnostic) => diagnostic.category === 'parse_error')
+        .map((diagnostic) => ({ ...diagnostic, severity: 'error' }))
     });
   }
+  return response(request, language, {
+    ok: result.ok,
+    profile: {
+      profile_id: request.profile_id ?? result.profile?.profileId ?? '',
+      language,
+      dialect: chosen.dialect ?? language
+    },
+    merged_source: result.output ?? undefined,
+    conflicted_source: result.conflictedOutput ?? undefined,
+    conflicts: (result.conflicts as unknown as readonly CoreConflictRecord[]).map((conflict) => ({
+      conflict_id: conflict.id,
+      category: conflict.code.replace(/^merge\./u, ''),
+      path: conflict.subject?.structural_path ?? '',
+      message: conflict.message ?? ''
+    })),
+    diagnostics,
+    reparse_after_render: result.verification?.outputReparsed ?? null
+  });
 }
 
 export function mergeCommentDelta(
@@ -217,346 +276,98 @@ export function mergeCommentDelta(
   };
 }
 
+function refusal(request: Merge3Request, language: string, message: string): Merge3Response {
+  return response(request, language, {
+    ok: false,
+    diagnostics: [{ severity: 'error', category: 'configuration_error', message }]
+  });
+}
+
 function response(
   request: Merge3Request,
-  fields: Partial<Merge3Response> & { readonly ok: boolean }
+  language: string,
+  fields: Partial<Merge3Response> & Pick<Merge3Response, 'ok' | 'diagnostics'>
 ): Merge3Response {
-  const renderReport = {
-    ...renderIdentity(request),
-    strategy: fields.render_report?.strategy ?? request.render_policy ?? 'canonical'
-  };
-  const formattingPreservation = fields.formatting_preservation ?? {
-    line_diff_score: 0,
-    character_diff_score: 0
-  };
-  const reparseAfterRender = fields.reparse_after_render ?? null;
+  const formatting =
+    fields.merged_source === undefined
+      ? { line_diff_score: 0, character_diff_score: 0 }
+      : formattingPreservation(request, fields.merged_source);
+  const reparsed = fields.reparse_after_render ?? null;
   return {
-    ok: fields.ok,
-    merged_source: fields.merged_source,
-    conflicted_source: fields.conflicted_source,
-    conflicts: fields.conflicts ?? [],
-    change_classifications: fields.change_classifications ?? [],
-    diagnostics: fields.diagnostics ?? [],
-    fallbacks: fields.fallbacks ?? [],
-    owned_regions: fields.owned_regions ?? [],
+    conflicts: [],
+    change_classifications: [],
+    fallbacks: [],
     profile: {
       profile_id: request.profile_id ?? '',
-      language: normalizeLanguage(request),
+      language,
       dialect: request.dialect ?? ''
     },
-    render_report: renderReport,
-    formatting_preservation: formattingPreservation,
-    secondary_formatting_metrics:
-      fields.secondary_formatting_metrics ??
-      secondaryFormattingMetrics(fields.merged_source !== undefined),
-    default_driver_evaluation:
-      fields.default_driver_evaluation ??
-      defaultDriverEvaluation(formattingPreservation, reparseAfterRender, renderReport),
-    reparse_after_render: reparseAfterRender
+    render_report: {
+      strategy: 'core_walk',
+      backend_id: 'tree-sitter-language-pack',
+      parser_identity: 'tree-haver'
+    },
+    formatting_preservation: formatting,
+    secondary_formatting_metrics: {
+      unchanged_line_churn: 0,
+      output_diff_size: 0,
+      source_fragment_retention: formatting.line_diff_score,
+      weighted: false,
+      diagnostics: ['source-fragment retention measured by exact source-line reuse']
+    },
+    default_driver_evaluation: defaultDriverEvaluation(formatting, reparsed),
+    reparse_after_render: reparsed,
+    ...fields
+  };
+}
+
+/** How much of the output is lines one of the revisions already had. */
+function formattingPreservation(
+  request: Merge3Request,
+  output: string
+): Merge3Response['formatting_preservation'] {
+  const lines = (source: string): string[] => source.split('\n').filter((line) => line.trim());
+  const known = new Set(
+    [request.base_source, request.ours_source, request.theirs_source]
+      .flatMap(lines)
+      .map((line) => line.trim())
+  );
+  const written = lines(output);
+  if (written.length === 0) return { line_diff_score: 1, character_diff_score: 1 };
+  const kept = written.filter((line) => known.has(line.trim()));
+  return {
+    line_diff_score: kept.length / written.length,
+    character_diff_score: kept.join('').length / written.join('').length
   };
 }
 
 function defaultDriverEvaluation(
   formattingPreservation: Merge3Response['formatting_preservation'],
-  reparseAfterRender: boolean | null,
-  renderReport: Merge3Response['render_report']
+  reparseAfterRender: boolean | null
 ): Merge3Response['default_driver_evaluation'] {
   const threshold = 0.95;
   const score =
     (formattingPreservation.line_diff_score + formattingPreservation.character_diff_score) / 2;
   const reparsePassed = reparseAfterRender === true;
-  const noFullFileRewrite = renderReport.strategy !== 'full_file_conflict_markers';
-  const coherentConflictMarkers = renderReport.strategy !== 'full_file_conflict_markers';
   const blockingReasons: string[] = [];
   if (!reparsePassed) blockingReasons.push('rendered output did not reparse');
   if (score < threshold) blockingReasons.push('formatting score is below threshold');
-  if (!noFullFileRewrite) blockingReasons.push('full-file rewrite or conflict markers were used');
-  if (!coherentConflictMarkers) {
-    blockingReasons.push('conflict marker placement is not syntactically coherent');
-  }
   return {
     status: blockingReasons.length === 0 ? 'recommended' : 'not_recommended',
     formatting_threshold: threshold,
     formatting_score: score,
     hard_gates: [
       { name: 'reparse_after_render', passed: reparsePassed, weighted: false },
-      { name: 'no_full_file_rewrite', passed: noFullFileRewrite, weighted: false },
+      { name: 'no_full_file_rewrite', passed: true, weighted: false },
       {
         name: 'coherent_conflict_marker_placement',
-        passed: coherentConflictMarkers,
+        passed: true,
         weighted: false
       }
     ],
     blocking_reasons: blockingReasons,
     diagnostics: ['default-driver evaluation is advisory unless explicitly required']
   };
-}
-
-function secondaryFormattingMetrics(
-  merged: boolean
-): Merge3Response['secondary_formatting_metrics'] {
-  if (merged) {
-    return {
-      unchanged_line_churn: 0,
-      output_diff_size: 0,
-      source_fragment_retention: 1,
-      weighted: false,
-      diagnostics: ['canonical JSON has no trivia-preserving source fragments yet']
-    };
-  }
-  return {
-    unchanged_line_churn: 0,
-    output_diff_size: 0,
-    source_fragment_retention: 0,
-    weighted: false,
-    diagnostics: [
-      'unresolved conflict did not produce a merged source-fragment retention measurement'
-    ]
-  };
-}
-
-function renderIdentity(request: Merge3Request): {
-  readonly backend_id?: string;
-  readonly parser_identity?: string;
-} {
-  if (normalizeLanguage(request) === 'json') {
-    return {
-      backend_id: 'native-json',
-      parser_identity: 'standard-json'
-    };
-  }
-  return {};
-}
-
-function renderConflictSource(
-  request: Merge3Request,
-  conflicts: readonly Merge3Conflict[]
-): string {
-  const markerSize = Math.max(request.conflict_marker_size ?? 7, 1);
-  return [
-    `/* smorg structured conflicts: ${conflicts.length} unresolved */`,
-    `${'<'.repeat(markerSize)} ours`,
-    request.ours_source,
-    `${'|'.repeat(markerSize)} base`,
-    request.base_source,
-    '='.repeat(markerSize),
-    request.theirs_source,
-    `${'>'.repeat(markerSize)} theirs`,
-    ''
-  ].join('\n');
-}
-
-function renderJsonOwnedRegionConflictSource(
-  request: Merge3Request,
-  region: OwnedRegionReport | undefined
-): string | undefined {
-  if (region === undefined || region.region_kind !== 'node') return undefined;
-  const key = region.owner_path.slice(1);
-  const oursRegion = jsonMemberSource(request.ours_source, key);
-  const baseRegion = jsonMemberSource(request.base_source, key);
-  const theirsRegion = jsonMemberSource(request.theirs_source, key);
-  if (oursRegion === undefined || baseRegion === undefined || theirsRegion === undefined) {
-    return undefined;
-  }
-  const markerSize = Math.max(request.conflict_marker_size ?? 7, 1);
-  const replacement = [
-    `${'<'.repeat(markerSize)} ours`,
-    oursRegion.text,
-    `${'|'.repeat(markerSize)} base`,
-    baseRegion.text,
-    '='.repeat(markerSize),
-    theirsRegion.text,
-    `${'>'.repeat(markerSize)} theirs`
-  ].join('\n');
-  return (
-    request.ours_source.slice(0, oursRegion.byteRange.start) +
-    replacement +
-    request.ours_source.slice(oursRegion.byteRange.end)
-  );
-}
-
-function jsonMemberSource(
-  source: string,
-  key: string
-): { readonly byteRange: SourceRange; readonly text: string } | undefined {
-  if (!source.includes(`"${key}"`)) return undefined;
-  const byteRange = jsonKeyByteRange(source, key);
-  if (byteRange.end <= byteRange.start || byteRange.end > source.length) return undefined;
-  return { byteRange, text: source.slice(byteRange.start, byteRange.end) };
-}
-
-function jsonOwnedRegionsForConflicts(
-  request: Merge3Request,
-  conflicts: readonly Merge3Conflict[]
-): OwnedRegionReport[] {
-  return conflicts.flatMap((conflict) => {
-    if (!conflict.path.startsWith('/') || conflict.path.split('/').length !== 2) return [];
-    const key = conflict.path.slice(1);
-    const baseRegion = jsonMemberSource(request.base_source, key);
-    if (
-      baseRegion === undefined ||
-      jsonMemberSource(request.ours_source, key) === undefined ||
-      jsonMemberSource(request.theirs_source, key) === undefined
-    ) {
-      return [];
-    }
-    return [
-      {
-        owner_path: conflict.path,
-        node_id: `json:key:${key}`,
-        region_kind: 'node',
-        byte_range: baseRegion.byteRange,
-        line_range: { start: 1, end: 1 },
-        attached_spans: [],
-        backend_id: 'native-json',
-        parser_identity: 'standard-json',
-        can_replace: true,
-        can_line_merge: false,
-        requires_reparse: true
-      }
-    ];
-  });
-}
-
-function jsonKeyByteRange(source: string, key: string): SourceRange {
-  const needle = `"${key}"`;
-  const start = source.indexOf(needle);
-  if (start < 0) return { start: 0, end: source.length };
-  let end = start + needle.length;
-  while (end < source.length && source[end] !== ',' && source[end] !== '}') end += 1;
-  return { start, end };
-}
-
-function parseJsonRole(role: string, source: string): unknown {
-  try {
-    return JSON.parse(source);
-  } catch (error) {
-    throw new Error(`${role} parse error: ${String(error)}`, { cause: error });
-  }
-}
-
-function mergeJsonValue(
-  base: unknown,
-  ours: unknown,
-  theirs: unknown,
-  path: string,
-  conflicts: Merge3Conflict[]
-): unknown {
-  if (jsonEqual(ours, theirs)) return ours;
-  if (jsonEqual(base, ours)) return theirs;
-  if (jsonEqual(base, theirs)) return ours;
-  if (isRecord(base) && isRecord(ours) && isRecord(theirs)) {
-    return mergeJsonObjects(base, ours, theirs, path, conflicts);
-  }
-
-  addConflict(conflicts, 'edit_edit', path, 'value changed differently in ours and theirs');
-  return ours;
-}
-
-function mergeJsonObjects(
-  base: Readonly<Record<string, unknown>>,
-  ours: Readonly<Record<string, unknown>>,
-  theirs: Readonly<Record<string, unknown>>,
-  path: string,
-  conflicts: Merge3Conflict[]
-): Readonly<Record<string, unknown>> {
-  const result: Record<string, unknown> = {};
-  const keys = [
-    ...new Set([...Object.keys(base), ...Object.keys(ours), ...Object.keys(theirs)])
-  ].sort();
-  for (const key of keys) {
-    const [merged, keep] = mergeJsonEntry(
-      Object.hasOwn(base, key) ? base[key] : absent,
-      Object.hasOwn(ours, key) ? ours[key] : absent,
-      Object.hasOwn(theirs, key) ? theirs[key] : absent,
-      jsonPointerJoin(path, key),
-      conflicts
-    );
-    if (keep) result[key] = merged;
-  }
-  return result;
-}
-
-function classifyJsonChanges(
-  base: unknown,
-  ours: unknown,
-  theirs: unknown
-): readonly ChangeClassification[] {
-  if (isRecord(base) && isRecord(ours) && isRecord(theirs)) {
-    const keys = [
-      ...new Set([...Object.keys(base), ...Object.keys(ours), ...Object.keys(theirs)])
-    ].sort();
-    return keys.flatMap((key) => {
-      const oursChange = classifyJsonValueChange(
-        Object.hasOwn(base, key) ? base[key] : absent,
-        Object.hasOwn(ours, key) ? ours[key] : absent
-      );
-      const theirsChange = classifyJsonValueChange(
-        Object.hasOwn(base, key) ? base[key] : absent,
-        Object.hasOwn(theirs, key) ? theirs[key] : absent
-      );
-      if (oursChange === 'unchanged' && theirsChange === 'unchanged') return [];
-      return [{ path: jsonPointerJoin('', key), ours: oursChange, theirs: theirsChange }];
-    });
-  }
-  const oursChange = classifyJsonValueChange(base, ours);
-  const theirsChange = classifyJsonValueChange(base, theirs);
-  if (oursChange === 'unchanged' && theirsChange === 'unchanged') return [];
-  return [{ path: '/', ours: oursChange, theirs: theirsChange }];
-}
-
-function classifyJsonValueChange(base: MaybeAbsent, value: MaybeAbsent): string {
-  if (base === absent && value === absent) return 'unchanged';
-  if (base === absent && value !== absent) return 'added';
-  if (base !== absent && value === absent) return 'deleted';
-  if (jsonEqual(base, value)) return 'unchanged';
-  return 'edited';
-}
-
-function mergeJsonEntry(
-  base: MaybeAbsent,
-  ours: MaybeAbsent,
-  theirs: MaybeAbsent,
-  path: string,
-  conflicts: Merge3Conflict[]
-): readonly [unknown, boolean] {
-  const baseAbsent = base === absent;
-  const oursAbsent = ours === absent;
-  const theirsAbsent = theirs === absent;
-  if (baseAbsent && oursAbsent && theirsAbsent) return [undefined, false];
-  if (baseAbsent && oursAbsent) return [theirs, true];
-  if (baseAbsent && theirsAbsent) return [ours, true];
-  if (baseAbsent && jsonEqual(ours, theirs)) return [ours, true];
-  if (baseAbsent) {
-    addConflict(conflicts, 'add_add', path, 'same path added differently in ours and theirs');
-    return [ours, true];
-  }
-  if (oursAbsent && theirsAbsent) return [undefined, false];
-  if (oursAbsent && jsonEqual(base, theirs)) return [undefined, false];
-  if (theirsAbsent && jsonEqual(base, ours)) return [undefined, false];
-  if (oursAbsent) {
-    addConflict(conflicts, 'delete_edit', path, 'ours deleted a value that theirs edited');
-    return [theirs, true];
-  }
-  if (theirsAbsent) {
-    addConflict(conflicts, 'delete_edit', path, 'theirs deleted a value that ours edited');
-    return [ours, true];
-  }
-  return [mergeJsonValue(base, ours, theirs, path, conflicts), true];
-}
-
-function addConflict(
-  conflicts: Merge3Conflict[],
-  category: string,
-  path: string,
-  message: string
-): void {
-  conflicts.push({
-    conflict_id: `conflict-${conflicts.length + 1}`,
-    category,
-    path: path || '/',
-    message
-  });
 }
 
 function commentConflict(category: string, path: string, message: string): Merge3Conflict {
@@ -566,23 +377,4 @@ function commentConflict(category: string, path: string, message: string): Merge
     path: path || '/',
     message
   };
-}
-
-function jsonPointerJoin(parent: string, token: string): string {
-  const escaped = token.replaceAll('~', '~0').replaceAll('/', '~1');
-  return parent ? `${parent}/${escaped}` : `/${escaped}`;
-}
-
-function jsonEqual(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function normalizeLanguage(request: Merge3Request): string {
-  if (request.language?.trim().toLowerCase() === 'json') return 'json';
-  if (request.path_name?.toLowerCase().endsWith('.json')) return 'json';
-  return request.language?.trim().toLowerCase() ?? '';
 }

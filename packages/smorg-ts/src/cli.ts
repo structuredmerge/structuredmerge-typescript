@@ -8,11 +8,8 @@ import {
   initialProfilePromotionPolicy,
   promotionProfileJsonKeyedObject
 } from '@structuredmerge/ast-merge';
-import type { Diagnostic, MergeResult, ProfilePromotionStatus } from '@structuredmerge/ast-merge';
+import type { Diagnostic, ProfilePromotionStatus } from '@structuredmerge/ast-merge';
 import { merge3 } from '@structuredmerge/ast-merge-git';
-import { mergeGo } from '@structuredmerge/go-merge';
-import { mergeJson } from '@structuredmerge/json-merge';
-import { mergeText } from '@structuredmerge/plain-merge';
 import type { Merge3Response } from '@structuredmerge/ast-merge-git';
 
 export const exitSuccess = 0;
@@ -78,17 +75,6 @@ interface ConflictRegion {
   readonly separatorLine: number;
   readonly endLine: number;
 }
-
-type MergeDriverResult = MergeResult<string> & {
-  readonly change_classifications?: Merge3Response['change_classifications'];
-  readonly owned_regions?: Merge3Response['owned_regions'];
-  readonly render_report?: Merge3Response['render_report'];
-  readonly profile?: Merge3Response['profile'];
-  readonly reparse_after_render?: Merge3Response['reparse_after_render'];
-  readonly formatting_preservation?: Merge3Response['formatting_preservation'];
-  readonly secondary_formatting_metrics?: Merge3Response['secondary_formatting_metrics'];
-  readonly default_driver_evaluation?: Merge3Response['default_driver_evaluation'];
-};
 
 export function run(
   args: readonly string[],
@@ -384,16 +370,17 @@ function runMergeDriver(
     stderr
   );
   if (profileExit !== exitSuccess) return profileExit;
-  const result = mergeByPath(
-    effectivePath,
-    settings.language,
-    settings.conflictMarkerSize,
-    options.strict ? 'none' : options.fallback,
-    ancestorSource,
-    currentSource,
-    otherSource
-  );
-  let output = result.output;
+  const result = merge3({
+    base_source: ancestorSource,
+    ours_source: currentSource,
+    theirs_source: otherSource,
+    path_name: effectivePath,
+    language: settings.language,
+    profile_id: options.profileId ?? settings.profileId,
+    fallback_policy: options.strict ? 'none' : options.fallback,
+    conflict_marker_size: settings.conflictMarkerSize
+  });
+  let output = result.ok ? result.merged_source : result.conflicted_source;
   if (!result.ok) {
     printDiagnostics(stderr, result);
     const fallbacks: Array<Record<string, unknown>> = [];
@@ -417,15 +404,7 @@ function runMergeDriver(
       false,
       exitUnresolvedConflict,
       fallbacks,
-      result.change_classifications ?? [],
-      result.owned_regions ?? [],
-      result.render_report,
-      result.profile,
-      result.reparse_after_render,
-      result.formatting_preservation,
-      result.secondary_formatting_metrics,
-      result.default_driver_evaluation,
-      result.diagnostics,
+      result,
       stderr
     );
     if (reportExit !== exitSuccess) return reportExit;
@@ -454,15 +433,7 @@ function runMergeDriver(
       true,
       exit,
       [],
-      result.change_classifications ?? [],
-      result.owned_regions ?? [],
-      result.render_report,
-      result.profile,
-      result.reparse_after_render,
-      result.formatting_preservation,
-      result.secondary_formatting_metrics,
-      result.default_driver_evaluation,
-      result.diagnostics,
+      result,
       stderr
     );
     if (reportExit !== exitSuccess) return reportExit;
@@ -481,15 +452,7 @@ function runMergeDriver(
     true,
     exitSuccess,
     [],
-    result.change_classifications ?? [],
-    result.owned_regions ?? [],
-    result.render_report,
-    result.profile,
-    result.reparse_after_render,
-    result.formatting_preservation,
-    result.secondary_formatting_metrics,
-    result.default_driver_evaluation,
-    result.diagnostics,
+    result,
     stderr
   );
   if (reportExit !== exitSuccess) return reportExit;
@@ -502,15 +465,7 @@ function writeMergeDriverMachineReport(
   ok: boolean,
   exitCode: number,
   fallbacks: Array<Record<string, unknown>>,
-  changeClassifications: Merge3Response['change_classifications'],
-  ownedRegions: Merge3Response['owned_regions'],
-  renderReport: Merge3Response['render_report'] | undefined,
-  profile: Merge3Response['profile'] | undefined,
-  reparseAfterRender: Merge3Response['reparse_after_render'] | undefined,
-  formattingPreservation: Merge3Response['formatting_preservation'] | undefined,
-  secondaryFormattingMetrics: Merge3Response['secondary_formatting_metrics'] | undefined,
-  defaultDriverEvaluation: Merge3Response['default_driver_evaluation'] | undefined,
-  diagnostics: readonly Diagnostic[],
+  result: Merge3Response,
   stderr: Pick<NodeJS.WriteStream, 'write'>
 ): number {
   if (!reportPath) return exitSuccess;
@@ -524,15 +479,14 @@ function writeMergeDriverMachineReport(
           ok,
           exit_code: exitCode,
           fallbacks,
-          change_classifications: changeClassifications,
-          owned_regions: ownedRegions,
-          render_report: renderReport,
-          reparse_after_render: reparseAfterRender,
-          formatting_preservation: formattingPreservation,
-          secondary_formatting_metrics: secondaryFormattingMetrics,
-          default_driver_evaluation: defaultDriverEvaluation,
-          profile,
-          diagnostics
+          change_classifications: result.change_classifications,
+          render_report: result.render_report,
+          reparse_after_render: result.reparse_after_render,
+          formatting_preservation: result.formatting_preservation,
+          secondary_formatting_metrics: result.secondary_formatting_metrics,
+          default_driver_evaluation: result.default_driver_evaluation,
+          profile: result.profile,
+          diagnostics: result.diagnostics
         },
         undefined,
         2
@@ -876,124 +830,10 @@ function runLanguages(
     stderr.write('languages currently requires --gitattributes\n');
     return exitUserError;
   }
-  for (const line of [
-    '*.go merge=smorg-ts diff=smorg-ts smorg.language=go',
-    '*.json merge=smorg-ts diff=smorg-ts smorg.language=json',
-    '*.jsonc merge=smorg-ts diff=smorg-ts smorg.language=jsonc'
-  ]) {
+  for (const line of semanticGitAttributeLines()) {
     stdout.write(`${line}\n`);
   }
   return exitSuccess;
-}
-
-function mergeByPath(
-  pathName: string,
-  language: string | undefined,
-  conflictMarkerSize: number,
-  fallbackPolicy: string,
-  ancestorSource: string,
-  currentSource: string,
-  otherSource: string
-): MergeDriverResult {
-  switch (normalizeLanguage(language, pathName)) {
-    case 'go':
-      return mergeGo(otherSource, currentSource, 'go');
-    case 'json':
-      return merge3Result(
-        merge3({
-          base_source: ancestorSource,
-          ours_source: currentSource,
-          theirs_source: otherSource,
-          path_name: pathName,
-          language: 'json',
-          dialect: 'json',
-          profile_id: 'json.keyed-object',
-          fallback_policy: fallbackPolicy,
-          conflict_marker_size: conflictMarkerSize,
-          render_policy: 'canonical'
-        })
-      );
-    case 'jsonc':
-      return mergeJson(otherSource, currentSource, 'jsonc');
-    default:
-      return mergeText(otherSource, currentSource);
-  }
-}
-
-function merge3Result(result: ReturnType<typeof merge3>): MergeDriverResult {
-  if (result.ok && result.merged_source !== undefined) {
-    return {
-      ok: true,
-      diagnostics: result.diagnostics,
-      output: result.merged_source,
-      change_classifications: result.change_classifications,
-      owned_regions: result.owned_regions,
-      render_report: result.render_report,
-      profile: result.profile,
-      reparse_after_render: result.reparse_after_render,
-      formatting_preservation: result.formatting_preservation,
-      secondary_formatting_metrics: result.secondary_formatting_metrics,
-      default_driver_evaluation: result.default_driver_evaluation,
-      policies: []
-    };
-  }
-  if (!result.ok && result.conflicted_source !== undefined) {
-    return {
-      ok: false,
-      diagnostics: result.diagnostics,
-      output: result.conflicted_source,
-      change_classifications: result.change_classifications,
-      owned_regions: result.owned_regions,
-      render_report: result.render_report,
-      profile: result.profile,
-      reparse_after_render: result.reparse_after_render,
-      formatting_preservation: result.formatting_preservation,
-      secondary_formatting_metrics: result.secondary_formatting_metrics,
-      default_driver_evaluation: result.default_driver_evaluation,
-      policies: []
-    };
-  }
-  return {
-    ok: false,
-    diagnostics: result.diagnostics,
-    change_classifications: result.change_classifications,
-    owned_regions: result.owned_regions,
-    render_report: result.render_report,
-    profile: result.profile,
-    reparse_after_render: result.reparse_after_render,
-    formatting_preservation: result.formatting_preservation,
-    secondary_formatting_metrics: result.secondary_formatting_metrics,
-    default_driver_evaluation: result.default_driver_evaluation,
-    policies: []
-  };
-}
-
-function normalizeLanguage(language: string | undefined, pathName: string): string {
-  switch (language?.trim().toLowerCase()) {
-    case 'go':
-    case 'golang':
-      return 'go';
-    case 'json':
-      return 'json';
-    case 'jsonc':
-    case 'json with comments':
-      return 'jsonc';
-    case 'plain':
-    case 'text':
-    case 'plaintext':
-    case 'text/plain':
-      return 'text';
-  }
-  switch (path.extname(pathName).toLowerCase()) {
-    case '.go':
-      return 'go';
-    case '.json':
-      return 'json';
-    case '.jsonc':
-      return 'jsonc';
-    default:
-      return 'text';
-  }
 }
 
 function loadPathSettings(pathName: string): PathSettings {
@@ -1103,10 +943,7 @@ function lineCount(source: string): number {
   return source.endsWith('\n') ? source.split('\n').length - 1 : source.split('\n').length;
 }
 
-function printDiagnostics(
-  stderr: Pick<NodeJS.WriteStream, 'write'>,
-  result: MergeResult<string>
-): void {
+function printDiagnostics(stderr: Pick<NodeJS.WriteStream, 'write'>, result: Merge3Response): void {
   result.diagnostics.forEach((diagnostic) => {
     stderr.write(`${diagnostic.category}: ${diagnostic.message}\n`);
   });
