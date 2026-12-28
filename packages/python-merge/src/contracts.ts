@@ -14,8 +14,7 @@ import {
   structuredImportSourceDiagnostics,
   type BackendReference,
   type ParserRequest,
-  type ProcessRequest,
-  type ProcessSpan
+  type ProcessRequest
 } from '@structuredmerge/tree-haver';
 
 export type PythonDialect = 'python';
@@ -25,13 +24,11 @@ export type PythonOwnerKind = 'import' | 'declaration';
 interface ModuleImport {
   readonly path: string;
   readonly matchKey: string;
-  readonly text: string;
 }
 
 interface ModuleDeclaration {
   readonly path: string;
   readonly matchKey: string;
-  readonly text: string;
 }
 
 export interface PythonOwner {
@@ -72,9 +69,9 @@ export interface PythonBackendFeatureProfile extends ConformanceFeatureProfileVi
   readonly supportsDialects: true;
 }
 
-const destinationWinsArrayPolicy: PolicyReference = {
+const destinationPreferredArrayPolicy: PolicyReference = {
   surface: 'array',
-  name: 'destination_wins_array'
+  name: 'destination_preferred_array'
 };
 
 function pythonParseRequest(source: string): ParserRequest {
@@ -83,23 +80,6 @@ function pythonParseRequest(source: string): ParserRequest {
 
 function pythonProcessRequest(source: string): ProcessRequest {
   return { source, language: 'python' };
-}
-
-function sliceSpan(source: string, span: ProcessSpan): string {
-  return source.slice(span.startByte, span.endByte).trim();
-}
-
-function lineAnchoredSlice(source: string, span: ProcessSpan): string {
-  const lineStart = source.lastIndexOf('\n', Math.max(0, span.startByte - 1)) + 1;
-  return source.slice(lineStart, span.endByte).trim();
-}
-
-function declarationText(source: string, span: ProcessSpan): string {
-  return `${lineAnchoredSlice(source, span)}\n`;
-}
-
-function importText(source: string, span: ProcessSpan): string {
-  return `${sliceSpan(source, span)}\n`;
 }
 
 function analyzePythonModule(source: string): ParseResult<PythonAnalysis> {
@@ -140,8 +120,7 @@ function analyzePythonModuleWithBackend(
   const imports = processed.analysis.imports.map((item, index) => {
     return {
       path: `/imports/${index}`,
-      matchKey: item.source,
-      text: importText(source, item.span)
+      matchKey: item.source
     };
   });
 
@@ -149,8 +128,7 @@ function analyzePythonModuleWithBackend(
     .filter((item) => item.name)
     .map((item) => ({
       path: `/declarations/${item.name!}`,
-      matchKey: item.name!,
-      text: declarationText(source, item.span)
+      matchKey: item.name!
     }))
     .sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
 
@@ -184,7 +162,7 @@ export function pythonFeatureProfile(): PythonFeatureProfile {
   return {
     family: 'python',
     supportedDialects: ['python'],
-    supportedPolicies: [destinationWinsArrayPolicy]
+    supportedPolicies: [destinationPreferredArrayPolicy]
   };
 }
 
@@ -195,7 +173,7 @@ export function pythonBackendFeatureProfile(
     backend,
     backendRef: KREUZBERG_LANGUAGE_PACK_BACKEND,
     supportsDialects: true,
-    supportedPolicies: [destinationWinsArrayPolicy]
+    supportedPolicies: [destinationPreferredArrayPolicy]
   };
 }
 
@@ -289,41 +267,6 @@ export function mergePythonWithBackend(
       parserLanguage: 'python',
       sources: { incoming: templateSource, current: destinationSource }
     },
-    destinationWinsArrayPolicy
+    destinationPreferredArrayPolicy
   );
-}
-
-export function mergePythonWithParser(
-  templateSource: string,
-  destinationSource: string,
-  dialect: PythonDialect,
-  parser: (source: string, dialect: PythonDialect) => ParseResult<PythonAnalysis>
-): MergeResult<string> {
-  void dialect;
-  const template = parser(templateSource, 'python');
-  if (!template.ok || !template.analysis) {
-    return { ok: false, diagnostics: template.diagnostics, policies: [] };
-  }
-
-  const destination = parser(destinationSource, 'python');
-  if (!destination.ok || !destination.analysis) {
-    return {
-      ok: false,
-      diagnostics: destination.diagnostics.map((diagnostic) => ({
-        ...diagnostic,
-        category:
-          diagnostic.category === 'parse_error' ? 'destination_parse_error' : diagnostic.category
-      })),
-      policies: []
-    };
-  }
-
-  return mergePythonAnalyses(template.analysis, destination.analysis);
-}
-
-export function mergePythonAnalyses(
-  template: PythonAnalysis,
-  destination: PythonAnalysis
-): MergeResult<string> {
-  return mergePython(template.source, destination.source, destination.dialect);
 }

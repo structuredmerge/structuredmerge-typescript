@@ -18,8 +18,7 @@ import {
   structuredImportSourceDiagnostics,
   type BackendReference,
   type ParserRequest,
-  type ProcessRequest,
-  type ProcessSpan
+  type ProcessRequest
 } from '@structuredmerge/tree-haver';
 
 export type TypeScriptDialect = 'typescript' | 'tsx';
@@ -29,13 +28,11 @@ export type TypeScriptOwnerKind = 'import' | 'declaration';
 interface ModuleImport {
   readonly path: string;
   readonly matchKey: string;
-  readonly text: string;
 }
 
 interface ModuleDeclaration {
   readonly path: string;
   readonly matchKey: string;
-  readonly text: string;
 }
 
 export interface TypeScriptOwner {
@@ -76,9 +73,9 @@ export interface TypeScriptBackendFeatureProfile extends ConformanceFeatureProfi
   readonly supportsDialects: true;
 }
 
-const destinationWinsArrayPolicy: PolicyReference = {
+const destinationPreferredArrayPolicy: PolicyReference = {
   surface: 'array',
-  name: 'destination_wins_array'
+  name: 'destination_preferred_array'
 };
 
 // The dialect selects the tree-sitter grammar: `tsx` adds JSX syntax.
@@ -88,23 +85,6 @@ function typeScriptParseRequest(source: string, dialect: TypeScriptDialect): Par
 
 function typeScriptProcessRequest(source: string, dialect: TypeScriptDialect): ProcessRequest {
   return { source, language: dialect };
-}
-
-function sliceSpan(source: string, span: ProcessSpan): string {
-  return source.slice(span.startByte, span.endByte).trim();
-}
-
-function lineAnchoredSlice(source: string, span: ProcessSpan): string {
-  const lineStart = source.lastIndexOf('\n', Math.max(0, span.startByte - 1)) + 1;
-  return source.slice(lineStart, span.endByte).trim();
-}
-
-function declarationText(source: string, span: ProcessSpan): string {
-  return `${lineAnchoredSlice(source, span)}\n`;
-}
-
-function importText(source: string, span: ProcessSpan): string {
-  return `${sliceSpan(source, span)}\n`;
 }
 
 function analyzeTypeScriptModule(
@@ -152,8 +132,7 @@ function analyzeTypeScriptModuleWithBackend(
   const imports = processed.analysis.imports.map((item, index) => {
     return {
       path: `/imports/${index}`,
-      matchKey: item.source,
-      text: importText(source, item.span)
+      matchKey: item.source
     };
   });
 
@@ -161,8 +140,7 @@ function analyzeTypeScriptModuleWithBackend(
     .filter((item) => item.name)
     .map((item) => ({
       path: `/declarations/${item.name!}`,
-      matchKey: item.name!,
-      text: declarationText(source, item.span)
+      matchKey: item.name!
     }))
     .sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
 
@@ -199,7 +177,7 @@ export function typeScriptFeatureProfile(): TypeScriptFeatureProfile {
     supportedDialects: (coreFamilyProfile('typescript')?.dialects ?? [
       'typescript'
     ]) as TypeScriptDialect[],
-    supportedPolicies: [destinationWinsArrayPolicy]
+    supportedPolicies: [destinationPreferredArrayPolicy]
   };
 }
 
@@ -210,7 +188,7 @@ export function typeScriptBackendFeatureProfile(
     backend,
     backendRef: KREUZBERG_LANGUAGE_PACK_BACKEND,
     supportsDialects: true,
-    supportedPolicies: [destinationWinsArrayPolicy]
+    supportedPolicies: [destinationPreferredArrayPolicy]
   };
 }
 
@@ -304,14 +282,7 @@ export function mergeTypeScriptWithParser(
     };
   }
 
-  return mergeTypeScriptAnalyses(template.analysis, destination.analysis);
-}
-
-export function mergeTypeScriptAnalyses(
-  template: TypeScriptAnalysis,
-  destination: TypeScriptAnalysis
-): MergeResult<string> {
-  return mergeTypeScript(template.source, destination.source, destination.dialect);
+  return mergeTypeScript(templateSource, destinationSource, dialect);
 }
 
 export function mergeTypeScriptWithBackend(
@@ -348,6 +319,6 @@ export function mergeTypeScriptWithBackend(
     ok: true,
     output: result.output,
     diagnostics: coreDiagnostics(result),
-    policies: [destinationWinsArrayPolicy]
+    policies: [destinationPreferredArrayPolicy]
   };
 }

@@ -7301,7 +7301,7 @@ describe('ast-merge shared fixtures', () => {
       },
       {
         surface: 'array',
-        name: 'destination_wins_array'
+        name: 'destination_preferred_array'
       }
     ];
 
@@ -7317,7 +7317,7 @@ describe('ast-merge shared fixtures', () => {
     const mergePolicies: PolicyReference[] = [
       {
         surface: 'array',
-        name: 'destination_wins_array'
+        name: 'destination_preferred_array'
       },
       {
         surface: 'fallback',
@@ -7345,7 +7345,7 @@ describe('ast-merge shared fixtures', () => {
       supportedPolicies: [
         {
           surface: 'array',
-          name: 'destination_wins_array'
+          name: 'destination_preferred_array'
         }
       ]
     };
@@ -9359,7 +9359,7 @@ describe('ast-merge shared fixtures', () => {
         family: 'json',
         supportedDialects: ['json', 'jsonc'],
         supportedPolicies: [
-          { surface: 'array', name: 'destination_wins_array' },
+          { surface: 'array', name: 'destination_preferred_array' },
           { surface: 'fallback', name: 'trailing_comma_destination_fallback' }
         ]
       })
@@ -9368,7 +9368,7 @@ describe('ast-merge shared fixtures', () => {
         family: 'json',
         supportedDialects: ['json', 'jsonc'],
         supportedPolicies: [
-          { surface: 'array', name: 'destination_wins_array' },
+          { surface: 'array', name: 'destination_preferred_array' },
           { surface: 'fallback', name: 'trailing_comma_destination_fallback' }
         ]
       })
@@ -9416,7 +9416,7 @@ describe('ast-merge shared fixtures', () => {
         {
           backend: 'kreuzberg-language-pack',
           supportsDialects: false,
-          supportedPolicies: [{ surface: 'array', name: 'destination_wins_array' }]
+          supportedPolicies: [{ surface: 'array', name: 'destination_preferred_array' }]
         }
       )
     ).toEqual(fixture.expected_report);
@@ -9448,7 +9448,7 @@ describe('ast-merge shared fixtures', () => {
         {
           backend: 'kreuzberg-language-pack',
           supportsDialects: false,
-          supportedPolicies: [{ surface: 'array', name: 'destination_wins_array' }]
+          supportedPolicies: [{ surface: 'array', name: 'destination_preferred_array' }]
         }
       )
     ).toEqual(fixture.expected_results);
@@ -9491,7 +9491,7 @@ describe('ast-merge shared fixtures', () => {
         {
           backend: 'kreuzberg-language-pack',
           supportsDialects: false,
-          supportedPolicies: [{ surface: 'array', name: 'destination_wins_array' }]
+          supportedPolicies: [{ surface: 'array', name: 'destination_preferred_array' }]
         }
       )
     ).toEqual(fixture.expected_entry);
@@ -9526,14 +9526,14 @@ describe('ast-merge shared fixtures', () => {
         family: 'json',
         supportedDialects: ['json', 'jsonc'],
         supportedPolicies: [
-          { surface: 'array', name: 'destination_wins_array' },
+          { surface: 'array', name: 'destination_preferred_array' },
           { surface: 'fallback', name: 'trailing_comma_destination_fallback' }
         ]
       },
       featureProfile: {
         backend: 'kreuzberg-language-pack',
         supportsDialects: false,
-        supportedPolicies: [{ surface: 'array', name: 'destination_wins_array' }]
+        supportedPolicies: [{ surface: 'array', name: 'destination_preferred_array' }]
       }
     });
   });
@@ -9670,7 +9670,7 @@ describe('ast-merge shared fixtures', () => {
         {
           backend: 'kreuzberg-language-pack',
           supportsDialects: false,
-          supportedPolicies: [{ surface: 'array', name: 'destination_wins_array' }]
+          supportedPolicies: [{ surface: 'array', name: 'destination_preferred_array' }]
         }
       )
     ).toEqual(normalizeSuiteResults(fixture.expected_entry as never));

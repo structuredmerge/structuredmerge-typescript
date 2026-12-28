@@ -7,8 +7,6 @@ export {
   javaPlanContext,
   matchJavaOwners,
   mergeJava,
-  mergeJavaWithBackend,
-  mergeJavaWithParser,
   parseJava,
   parseJavaWithBackend
 } from './contracts';

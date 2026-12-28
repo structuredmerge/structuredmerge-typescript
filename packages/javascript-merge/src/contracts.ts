@@ -1,3 +1,4 @@
+import { mergeCoreTemplate } from '@structuredmerge/ast-merge';
 import type {
   ConformanceFeatureProfileView,
   ConformanceFamilyPlanContext,
@@ -13,8 +14,7 @@ import {
   structuredImportSourceDiagnostics,
   type BackendReference,
   type ParserRequest,
-  type ProcessRequest,
-  type ProcessSpan
+  type ProcessRequest
 } from '@structuredmerge/tree-haver';
 
 export type JavaScriptDialect = 'javascript';
@@ -24,13 +24,11 @@ export type JavaScriptOwnerKind = 'import' | 'declaration';
 interface ModuleImport {
   readonly path: string;
   readonly matchKey: string;
-  readonly text: string;
 }
 
 interface ModuleDeclaration {
   readonly path: string;
   readonly matchKey: string;
-  readonly text: string;
 }
 
 export interface JavaScriptOwner {
@@ -71,9 +69,9 @@ export interface JavaScriptBackendFeatureProfile extends ConformanceFeatureProfi
   readonly supportsDialects: true;
 }
 
-const destinationWinsArrayPolicy: PolicyReference = {
+const destinationPreferredArrayPolicy: PolicyReference = {
   surface: 'array',
-  name: 'destination_wins_array'
+  name: 'destination_preferred_array'
 };
 
 function javaScriptParseRequest(source: string): ParserRequest {
@@ -82,23 +80,6 @@ function javaScriptParseRequest(source: string): ParserRequest {
 
 function javaScriptProcessRequest(source: string): ProcessRequest {
   return { source, language: 'javascript' };
-}
-
-function sliceSpan(source: string, span: ProcessSpan): string {
-  return source.slice(span.startByte, span.endByte).trim();
-}
-
-function lineAnchoredSlice(source: string, span: ProcessSpan): string {
-  const lineStart = source.lastIndexOf('\n', Math.max(0, span.startByte - 1)) + 1;
-  return source.slice(lineStart, span.endByte).trim();
-}
-
-function declarationText(source: string, span: ProcessSpan): string {
-  return `${lineAnchoredSlice(source, span)}\n`;
-}
-
-function importText(source: string, span: ProcessSpan): string {
-  return `${sliceSpan(source, span)}\n`;
 }
 
 function analyzeJavaScriptModule(source: string): ParseResult<JavaScriptAnalysis> {
@@ -139,20 +120,16 @@ function analyzeJavaScriptModuleWithBackend(
     return { ok: false, diagnostics: importDiagnostics };
   }
 
-  const imports = processed.analysis.imports.map((item, index) => {
-    return {
-      path: `/imports/${index}`,
-      matchKey: item.source,
-      text: importText(source, item.span)
-    };
-  });
+  const imports = processed.analysis.imports.map((item, index) => ({
+    path: `/imports/${index}`,
+    matchKey: item.source
+  }));
 
   const declarations = processed.analysis.structure
     .filter((item) => item.name)
     .map((item) => ({
       path: `/declarations/${item.name!}`,
-      matchKey: item.name!,
-      text: declarationText(source, item.span)
+      matchKey: item.name!
     }))
     .sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
 
@@ -186,7 +163,7 @@ export function javaScriptFeatureProfile(): JavaScriptFeatureProfile {
   return {
     family: 'javascript',
     supportedDialects: ['javascript'],
-    supportedPolicies: [destinationWinsArrayPolicy]
+    supportedPolicies: [destinationPreferredArrayPolicy]
   };
 }
 
@@ -197,7 +174,7 @@ export function javaScriptBackendFeatureProfile(
     backend,
     backendRef: KREUZBERG_LANGUAGE_PACK_BACKEND,
     supportsDialects: true,
-    supportedPolicies: [destinationWinsArrayPolicy]
+    supportedPolicies: [destinationPreferredArrayPolicy]
   };
 }
 
@@ -261,75 +238,13 @@ export function mergeJavaScript(
   destinationSource: string,
   dialect: JavaScriptDialect
 ): MergeResult<string> {
-  return mergeJavaScriptWithBackend(
-    templateSource,
-    destinationSource,
-    dialect,
-    'kreuzberg-language-pack'
-  );
-}
-
-export function mergeJavaScriptWithParser(
-  templateSource: string,
-  destinationSource: string,
-  dialect: JavaScriptDialect,
-  parser: (source: string, dialect: JavaScriptDialect) => ParseResult<JavaScriptAnalysis>
-): MergeResult<string> {
-  const template = parser(templateSource, dialect);
-  if (!template.ok || !template.analysis) {
-    return { ok: false, diagnostics: template.diagnostics, policies: [] };
-  }
-
-  const destination = parser(destinationSource, dialect);
-  if (!destination.ok || !destination.analysis) {
-    return {
-      ok: false,
-      diagnostics: destination.diagnostics.map((diagnostic) => ({
-        ...diagnostic,
-        category:
-          diagnostic.category === 'parse_error' ? 'destination_parse_error' : diagnostic.category
-      })),
-      policies: []
-    };
-  }
-
-  return mergeJavaScriptAnalyses(template.analysis, destination.analysis);
-}
-
-export function mergeJavaScriptAnalyses(
-  template: JavaScriptAnalysis,
-  destination: JavaScriptAnalysis
-): MergeResult<string> {
-  const destinationDeclarations = new Map(
-    destination.declarations.map((item) => [item.path, item])
-  );
-  const mergedDeclarationTexts = [
-    ...destination.declarations.map((item) => item.text),
-    ...template.declarations
-      .filter((item) => !destinationDeclarations.has(item.path))
-      .map((item) => item.text)
-  ];
-  const importBlock = destination.imports.map((item) => item.text).join('');
-  const declarationBlock = mergedDeclarationTexts.join('\n').trimEnd();
-  const sections = [importBlock.trimEnd(), declarationBlock].filter(
-    (section) => section.length > 0
-  );
-
-  return {
-    ok: true,
-    diagnostics: [],
-    output: `${sections.join('\n\n').trimEnd()}\n`,
-    policies: [destinationWinsArrayPolicy]
-  };
-}
-
-export function mergeJavaScriptWithBackend(
-  templateSource: string,
-  destinationSource: string,
-  dialect: JavaScriptDialect,
-  backend: JavaScriptBackend
-): MergeResult<string> {
-  return mergeJavaScriptWithParser(templateSource, destinationSource, dialect, (source, current) =>
-    parseJavaScriptWithBackend(source, current, backend)
+  return mergeCoreTemplate(
+    {
+      family: 'javascript',
+      dialect,
+      parserLanguage: 'javascript',
+      sources: { incoming: templateSource, current: destinationSource }
+    },
+    destinationPreferredArrayPolicy
   );
 }

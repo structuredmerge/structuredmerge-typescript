@@ -4,7 +4,6 @@ export {
   analyzeYamlParsedDocument,
   availableYamlBackends,
   matchYamlOwners,
-  mergeYamlAnalyses,
   mergeYaml,
   mergeYamlTemplateWithCore,
   mergeYamlWithParser,

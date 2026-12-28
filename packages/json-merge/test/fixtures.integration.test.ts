@@ -302,7 +302,7 @@ describe('json-merge shared fixtures', () => {
     expect(result.policies).toEqual([
       {
         surface: 'array',
-        name: 'destination_wins_array'
+        name: 'destination_preferred_array'
       }
     ]);
     expect(result.output).toBe(fixture.expected.output);

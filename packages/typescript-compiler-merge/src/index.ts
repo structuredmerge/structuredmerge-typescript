@@ -24,13 +24,11 @@ registerBackend({ id: backendId, family: 'native' });
 interface ModuleImport {
   readonly path: string;
   readonly matchKey: string;
-  readonly text: string;
 }
 
 interface ModuleDeclaration {
   readonly path: string;
   readonly matchKey: string;
-  readonly text: string;
 }
 
 function normalizeModuleSpecifier(moduleText: string): string {
@@ -75,8 +73,7 @@ function analyzeTypeScriptModule(source: string): ParseResult<TypeScriptAnalysis
     if (ts.isImportDeclaration(node)) {
       imports.push({
         path: `/imports/${imports.length}`,
-        matchKey: normalizeModuleSpecifier(node.moduleSpecifier.getText(sourceFile)),
-        text: `${node.getText(sourceFile)}\n`
+        matchKey: normalizeModuleSpecifier(node.moduleSpecifier.getText(sourceFile))
       });
       return;
     }
@@ -95,8 +92,7 @@ function analyzeTypeScriptModule(source: string): ParseResult<TypeScriptAnalysis
 
       declarations.push({
         path: `/declarations/${name}`,
-        matchKey: name,
-        text: `${node.getText(sourceFile)}\n`
+        matchKey: name
       });
     }
   });

@@ -7,8 +7,6 @@ export {
   csharpPlanContext,
   matchCSharpOwners,
   mergeCSharp,
-  mergeCSharpWithBackend,
-  mergeCSharpWithParser,
   parseCSharp,
   parseCSharpWithBackend
 } from './contracts';

@@ -64,7 +64,7 @@ describe('rust-merge', () => {
     expect(rustFeatureProfile()).toEqual({
       family: 'rust',
       supportedDialects: ['rust'],
-      supportedPolicies: [{ surface: 'array', name: 'destination_wins_array' }]
+      supportedPolicies: [{ surface: 'array', name: 'destination_preferred_array' }]
     });
   });
 });

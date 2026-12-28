@@ -1,3 +1,4 @@
+import { mergeCoreTemplate } from '@structuredmerge/ast-merge';
 import type {
   ConformanceFeatureProfileView,
   ConformanceFamilyPlanContext,
@@ -13,8 +14,7 @@ import {
   structuredImportSourceDiagnostics,
   type BackendReference,
   type ParserRequest,
-  type ProcessRequest,
-  type ProcessSpan
+  type ProcessRequest
 } from '@structuredmerge/tree-haver';
 
 export type CDialect = 'c';
@@ -24,13 +24,11 @@ export type COwnerKind = 'import' | 'declaration';
 interface ModuleImport {
   readonly path: string;
   readonly matchKey: string;
-  readonly text: string;
 }
 
 interface ModuleDeclaration {
   readonly path: string;
   readonly matchKey: string;
-  readonly text: string;
 }
 
 export interface COwner {
@@ -71,9 +69,9 @@ export interface CBackendFeatureProfile extends ConformanceFeatureProfileView {
   readonly supportsDialects: true;
 }
 
-const destinationWinsArrayPolicy: PolicyReference = {
+const destinationPreferredArrayPolicy: PolicyReference = {
   surface: 'array',
-  name: 'destination_wins_array'
+  name: 'destination_preferred_array'
 };
 
 function cParseRequest(source: string): ParserRequest {
@@ -82,23 +80,6 @@ function cParseRequest(source: string): ParserRequest {
 
 function cProcessRequest(source: string): ProcessRequest {
   return { source, language: 'c' };
-}
-
-function sliceSpan(source: string, span: ProcessSpan): string {
-  return source.slice(span.startByte, span.endByte).trim();
-}
-
-function lineAnchoredSlice(source: string, span: ProcessSpan): string {
-  const lineStart = source.lastIndexOf('\n', Math.max(0, span.startByte - 1)) + 1;
-  return source.slice(lineStart, span.endByte).trim();
-}
-
-function declarationText(source: string, span: ProcessSpan): string {
-  return `${lineAnchoredSlice(source, span)}\n`;
-}
-
-function importText(source: string, span: ProcessSpan): string {
-  return `${sliceSpan(source, span)}\n`;
 }
 
 function unsupportedCBackendFeature(message: string): ParseResult<CAnalysis> {
@@ -156,15 +137,13 @@ function analyzeCModuleWithBackend(source: string, backend: CBackend): ParseResu
 
   const imports = processed.analysis.imports.map((item, index) => ({
     path: `/imports/${index}`,
-    matchKey: item.source,
-    text: importText(source, item.span)
+    matchKey: item.source
   }));
   const declarations = processed.analysis.structure
     .filter((item) => item.kind === 'function' && item.name)
     .map((item) => ({
       path: `/declarations/${item.name}`,
-      matchKey: item.name!,
-      text: declarationText(source, item.span)
+      matchKey: item.name!
     }))
     .sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
 
@@ -198,7 +177,7 @@ export function cFeatureProfile(): CFeatureProfile {
   return {
     family: 'c',
     supportedDialects: ['c'],
-    supportedPolicies: [destinationWinsArrayPolicy]
+    supportedPolicies: [destinationPreferredArrayPolicy]
   };
 }
 
@@ -209,7 +188,7 @@ export function cBackendFeatureProfile(
     backend,
     backendRef: KREUZBERG_LANGUAGE_PACK_BACKEND,
     supportsDialects: true,
-    supportedPolicies: [destinationWinsArrayPolicy]
+    supportedPolicies: [destinationPreferredArrayPolicy]
   };
 }
 
@@ -267,64 +246,13 @@ export function mergeC(
   destinationSource: string,
   dialect: CDialect
 ): MergeResult<string> {
-  return mergeCWithBackend(templateSource, destinationSource, dialect, 'kreuzberg-language-pack');
-}
-
-export function mergeCWithBackend(
-  templateSource: string,
-  destinationSource: string,
-  dialect: CDialect,
-  backend: CBackend
-): MergeResult<string> {
-  return mergeCWithParser(templateSource, destinationSource, dialect, (source, current) =>
-    parseCWithBackend(source, current, backend)
+  return mergeCoreTemplate(
+    {
+      family: 'c',
+      dialect,
+      parserLanguage: 'c',
+      sources: { incoming: templateSource, current: destinationSource }
+    },
+    destinationPreferredArrayPolicy
   );
-}
-
-export function mergeCWithParser(
-  templateSource: string,
-  destinationSource: string,
-  dialect: CDialect,
-  parser: (source: string, dialect: CDialect) => ParseResult<CAnalysis>
-): MergeResult<string> {
-  void dialect;
-  const template = parser(templateSource, 'c');
-  if (!template.ok || !template.analysis) {
-    return { ok: false, diagnostics: template.diagnostics, policies: [] };
-  }
-
-  const destination = parser(destinationSource, 'c');
-  if (!destination.ok || !destination.analysis) {
-    return {
-      ok: false,
-      diagnostics: destination.diagnostics.map((diagnostic) => ({
-        ...diagnostic,
-        category:
-          diagnostic.category === 'parse_error' ? 'destination_parse_error' : diagnostic.category
-      })),
-      policies: []
-    };
-  }
-
-  const destinationDeclarations = new Map(
-    destination.analysis.declarations.map((item) => [item.path, item])
-  );
-  const mergedDeclarationTexts = [
-    ...destination.analysis.declarations.map((item) => item.text),
-    ...template.analysis.declarations
-      .filter((item) => !destinationDeclarations.has(item.path))
-      .map((item) => item.text)
-  ];
-  const importBlock = destination.analysis.imports.map((item) => item.text).join('');
-  const declarationBlock = mergedDeclarationTexts.join('\n').trimEnd();
-  const sections = [importBlock.trimEnd(), declarationBlock].filter(
-    (section) => section.length > 0
-  );
-
-  return {
-    ok: true,
-    diagnostics: [],
-    output: `${sections.join('\n\n').trimEnd()}\n`,
-    policies: [destinationWinsArrayPolicy]
-  };
 }

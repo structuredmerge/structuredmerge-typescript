@@ -1,3 +1,4 @@
+import { mergeCoreTemplate } from '@structuredmerge/ast-merge';
 import type { AnalysisHandle, ParserAdapter, ParserRequest } from '@structuredmerge/tree-haver';
 import type { FamilyFeatureProfile, MergeResult } from '@structuredmerge/ast-merge';
 
@@ -257,27 +258,12 @@ export function isSimilar(
 }
 
 export function mergeText(templateSource: string, destinationSource: string): MergeResult<string> {
-  const template = analyzeText(templateSource);
-  const destination = analyzeText(destinationSource);
-  const matches = matchTextBlocks(templateSource, destinationSource);
-  const matchedTemplate = new Set(matches.matched.map((match) => match.templateIndex));
-  const mergedBlocks: string[] = [];
-
-  destination.blocks.forEach((block) => {
-    mergedBlocks.push(block.normalized);
+  return mergeCoreTemplate({
+    family: 'text',
+    dialect: 'text',
+    parserLanguage: 'text',
+    sources: { incoming: templateSource, current: destinationSource }
   });
-
-  template.blocks.forEach((block, index) => {
-    if (!matchedTemplate.has(index)) {
-      mergedBlocks.push(block.normalized);
-    }
-  });
-
-  return {
-    ok: true,
-    diagnostics: [],
-    output: mergedBlocks.join('\n\n')
-  };
 }
 
 export function matchTextBlocks(

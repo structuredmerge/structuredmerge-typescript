@@ -14,13 +14,13 @@ describe('peggy-toml-merge contracts', () => {
     expect(tomlFeatureProfile()).toEqual({
       family: 'toml',
       supportedDialects: ['toml'],
-      supportedPolicies: [{ surface: 'array', name: 'destination_wins_array' }]
+      supportedPolicies: [{ surface: 'array', name: 'destination_preferred_array' }]
     });
     expect(availableTomlBackends()).toEqual(['peggy']);
     expect(tomlBackendFeatureProfile()).toEqual({
       family: 'toml',
       supportedDialects: ['toml'],
-      supportedPolicies: [{ surface: 'array', name: 'destination_wins_array' }],
+      supportedPolicies: [{ surface: 'array', name: 'destination_preferred_array' }],
       backend: 'peggy',
       backendRef: { id: 'peggy', family: 'peg' }
     });
@@ -28,12 +28,12 @@ describe('peggy-toml-merge contracts', () => {
       familyProfile: {
         family: 'toml',
         supportedDialects: ['toml'],
-        supportedPolicies: [{ surface: 'array', name: 'destination_wins_array' }]
+        supportedPolicies: [{ surface: 'array', name: 'destination_preferred_array' }]
       },
       featureProfile: {
         backend: 'peggy',
         supportsDialects: false,
-        supportedPolicies: [{ surface: 'array', name: 'destination_wins_array' }]
+        supportedPolicies: [{ surface: 'array', name: 'destination_preferred_array' }]
       }
     });
     expect(registeredBackends()).toContainEqual({ id: 'peggy', family: 'peg' });

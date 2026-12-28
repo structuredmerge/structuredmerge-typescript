@@ -80,7 +80,7 @@ describe('toml-merge', () => {
     expect(result.output).toBe(
       'title = "Structured Merge"\n\n[package]\nname = "structuredmerge"\ntags = ["destination"]\nversion = "0.2.0"\n\n[package.meta]\nenabled = false\nauthors = ["pb"]\nrelease = true\n'
     );
-    expect(result.policies).toEqual([{ surface: 'array', name: 'destination_wins_array' }]);
+    expect(result.policies).toEqual([{ surface: 'array', name: 'destination_preferred_array' }]);
   });
 
   it('reports destination parse failures distinctly during merge', () => {
@@ -98,7 +98,7 @@ describe('toml-merge', () => {
     expect(tomlFeatureProfile()).toEqual({
       family: 'toml',
       supportedDialects: ['toml'],
-      supportedPolicies: [{ surface: 'array', name: 'destination_wins_array' }]
+      supportedPolicies: [{ surface: 'array', name: 'destination_preferred_array' }]
     });
     expect(availableTomlBackends()).toEqual(['kreuzberg-language-pack']);
     expect(tomlBackendFeatureProfile().backendRef).toEqual({

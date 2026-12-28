@@ -7,8 +7,6 @@ export {
   cppPlanContext,
   matchCppOwners,
   mergeCpp,
-  mergeCppWithBackend,
-  mergeCppWithParser,
   parseCpp,
   parseCppWithBackend
 } from './contracts';

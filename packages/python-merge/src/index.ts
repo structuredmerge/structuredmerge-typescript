@@ -3,9 +3,7 @@ export const packageName = '@structuredmerge/python-merge';
 export {
   matchPythonOwners,
   mergePython,
-  mergePythonAnalyses,
   mergePythonWithBackend,
-  mergePythonWithParser,
   parsePython,
   parsePythonWithBackend,
   pythonBackendFeatureProfile,

@@ -23,13 +23,11 @@ export type RustOwnerKind = 'import' | 'declaration';
 interface ModuleImport {
   readonly path: string;
   readonly matchKey: string;
-  readonly text: string;
 }
 
 interface ModuleDeclaration {
   readonly path: string;
   readonly matchKey: string;
-  readonly text: string;
 }
 
 export interface RustOwner {
@@ -70,32 +68,10 @@ export interface RustBackendFeatureProfile extends ConformanceFeatureProfileView
   readonly supportsDialects: true;
 }
 
-const destinationWinsArrayPolicy: PolicyReference = {
+const destinationPreferredArrayPolicy: PolicyReference = {
   surface: 'array',
-  name: 'destination_wins_array'
+  name: 'destination_preferred_array'
 };
-
-interface ByteSpan {
-  readonly start: number;
-  readonly end: number;
-}
-
-// Kernel spans are UTF-8 byte offsets; slice the source as bytes.
-function byteSlice(source: string, span: ByteSpan): string {
-  return Buffer.from(source, 'utf8').subarray(span.start, span.end).toString('utf8');
-}
-
-function lineAnchoredSlice(source: string, span: ByteSpan): string {
-  const bytes = Buffer.from(source, 'utf8');
-  const lineStart = bytes.lastIndexOf(0x0a, Math.max(0, span.start - 1)) + 1;
-  return bytes.subarray(lineStart, span.end).toString('utf8').trim();
-}
-
-function ownerSpan(owner: { readonly span?: unknown }): ByteSpan {
-  const range = (owner.span as { range?: { start_byte: number; end_byte: number } } | undefined)
-    ?.range;
-  return { start: range?.start_byte ?? 0, end: range?.end_byte ?? 0 };
-}
 
 /**
  * Owners come from the Rust kernel's analysis (tree-sitter-language-pack).
@@ -117,18 +93,15 @@ function analyzeRustModule(source: string): ParseResult<RustAnalysis> {
   const imports: ModuleImport[] = [];
   const declarations: ModuleDeclaration[] = [];
   for (const owner of coreAnalysisOwners(result)) {
-    const span = ownerSpan(owner);
     if (owner.id.startsWith('/use:')) {
       imports.push({
         path: `/imports/${imports.length}`,
-        matchKey: owner.id.slice('/use:'.length),
-        text: `${byteSlice(source, span).trim()}\n`
+        matchKey: owner.id.slice('/use:'.length)
       });
     } else {
       declarations.push({
         path: owner.id,
-        matchKey: owner.id.slice(owner.id.indexOf(':') + 1),
-        text: `${lineAnchoredSlice(source, span)}\n`
+        matchKey: owner.id.slice(owner.id.indexOf(':') + 1)
       });
     }
   }
@@ -166,7 +139,7 @@ export function rustFeatureProfile(): RustFeatureProfile {
   return {
     family: 'rust',
     supportedDialects: ['rust'],
-    supportedPolicies: [destinationWinsArrayPolicy]
+    supportedPolicies: [destinationPreferredArrayPolicy]
   };
 }
 
@@ -177,7 +150,7 @@ export function rustBackendFeatureProfile(
     backend,
     backendRef: KREUZBERG_LANGUAGE_PACK_BACKEND,
     supportsDialects: true,
-    supportedPolicies: [destinationWinsArrayPolicy]
+    supportedPolicies: [destinationPreferredArrayPolicy]
   };
 }
 
@@ -244,6 +217,6 @@ export function mergeRust(
     ok: true,
     output: result.output,
     diagnostics: coreDiagnostics(result),
-    policies: [destinationWinsArrayPolicy]
+    policies: [destinationPreferredArrayPolicy]
   };
 }

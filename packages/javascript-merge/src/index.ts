@@ -3,9 +3,6 @@ export const packageName = '@structuredmerge/javascript-merge';
 export {
   matchJavaScriptOwners,
   mergeJavaScript,
-  mergeJavaScriptAnalyses,
-  mergeJavaScriptWithBackend,
-  mergeJavaScriptWithParser,
   parseJavaScript,
   parseJavaScriptWithBackend,
   javaScriptBackendFeatureProfile,

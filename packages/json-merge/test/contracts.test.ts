@@ -57,7 +57,7 @@ describe('json-merge', () => {
     expect(result.policies).toEqual([
       {
         surface: 'array',
-        name: 'destination_wins_array'
+        name: 'destination_preferred_array'
       }
     ]);
   });

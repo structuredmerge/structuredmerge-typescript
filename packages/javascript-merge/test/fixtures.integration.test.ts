@@ -188,7 +188,7 @@ describe('javascript-merge shared fixtures', () => {
       familyProfile: {
         family: 'javascript',
         supportedDialects: ['javascript'],
-        supportedPolicies: [{ surface: 'array', name: 'destination_wins_array' }]
+        supportedPolicies: [{ surface: 'array', name: 'destination_preferred_array' }]
       },
       featureProfile: {
         backend: backendFixture.tree_sitter.backend,

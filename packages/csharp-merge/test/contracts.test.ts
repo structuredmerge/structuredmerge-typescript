@@ -56,4 +56,14 @@ describe('csharp-merge', () => {
     expect(result.ok).toBe(false);
     expect(result.diagnostics[0]?.category).toBe('destination_parse_error');
   });
+
+  it('keeps everything in the destination', () => {
+    const destination =
+      'using System;\n[assembly: Example]\n\n// note é\nnamespace N { class Own { } }\n';
+    const result = mergeCSharp('class Added { }\n', destination, 'csharp');
+    expect(result.ok).toBe(true);
+    for (const line of [...destination.split('\n'), 'class Added { }']) {
+      expect(result.output).toContain(line);
+    }
+  });
 });

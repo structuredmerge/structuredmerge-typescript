@@ -180,7 +180,7 @@ describe('java-merge shared fixtures', () => {
       familyProfile: {
         family: 'java',
         supportedDialects: ['java'],
-        supportedPolicies: [{ surface: 'array', name: 'destination_wins_array' }]
+        supportedPolicies: [{ surface: 'array', name: 'destination_preferred_array' }]
       },
       featureProfile: {
         backend: backendFixture.tree_sitter.backend,

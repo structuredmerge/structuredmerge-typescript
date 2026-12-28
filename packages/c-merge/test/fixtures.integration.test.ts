@@ -157,7 +157,7 @@ describe('c-merge shared fixtures', () => {
       familyProfile: {
         family: 'c',
         supportedDialects: ['c'],
-        supportedPolicies: [{ surface: 'array', name: 'destination_wins_array' }]
+        supportedPolicies: [{ surface: 'array', name: 'destination_preferred_array' }]
       },
       featureProfile: {
         backend: backendFixture.tree_sitter.backend,
