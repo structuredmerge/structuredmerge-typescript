@@ -5,6 +5,7 @@ import {
   coreMergeFailureDiagnostics,
   executeCoreOperation,
   type Diagnostic,
+  type DirectionalMergeOptions,
   type FamilyFeatureProfile,
   type MergeResult,
   type ParseResult,
@@ -366,14 +367,16 @@ export function matchJsonOwners(
 export function mergeJson(
   templateSource: string,
   destinationSource: string,
-  dialect: JsonDialect
+  dialect: JsonDialect,
+  options?: DirectionalMergeOptions
 ): MergeResult<string> {
   const request = {
     family: 'json',
     dialect,
     operation: 'merge2',
     sources: { incoming: templateSource, current: destinationSource },
-    parserLanguage: coreParserLanguage(dialect)
+    parserLanguage: coreParserLanguage(dialect),
+    ...options
   } as const;
   const result = executeCoreOperation(request);
   if (!result.ok || result.output === undefined) {

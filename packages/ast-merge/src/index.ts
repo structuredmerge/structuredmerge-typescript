@@ -690,5 +690,7 @@ export type {
   CoreOperation,
   CoreOperationRequest,
   CoreOwnerRecord,
-  CoreParserBackend
+  CoreParserBackend,
+  DirectionalMergeOptions,
+  MergePreference
 } from './core-host';

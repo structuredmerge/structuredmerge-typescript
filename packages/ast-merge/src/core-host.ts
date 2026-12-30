@@ -23,6 +23,12 @@ type CoreBinding = typeof CoreModule;
 
 export type CoreOperation = 'analyze' | 'diff2' | 'merge2' | 'merge3';
 export type CoreParserBackend = 'tslp' | 'rust_syn' | 'typescript_oxc';
+export type MergePreference = 'destination' | 'template';
+
+export interface DirectionalMergeOptions {
+  readonly preference?: MergePreference;
+  readonly addTemplateOnlyNodes?: boolean;
+}
 
 export interface CoreOperationRequest {
   readonly family: string;
@@ -35,6 +41,10 @@ export interface CoreOperationRequest {
   readonly backend?: CoreParserBackend;
   /** The kernel provider, when it is not the family's own `kernel.<family>`. */
   readonly providerId?: string;
+  /** Which side supplies a differing matched leaf in a merge2; defaults to destination. */
+  readonly preference?: MergePreference;
+  /** Whether a merge2 adds template-only nodes; defaults to true. */
+  readonly addTemplateOnlyNodes?: boolean;
   /** How long a merge3's conflict markers are; the kernel's default is 7. */
   readonly conflictMarkerSize?: number;
 }
@@ -121,7 +131,12 @@ function source(role: string, content: string): OperationSource {
   };
 }
 
-function policy({ operation, conflictMarkerSize }: CoreOperationRequest): OperationPolicy {
+function policy({
+  operation,
+  preference,
+  addTemplateOnlyNodes,
+  conflictMarkerSize
+}: CoreOperationRequest): OperationPolicy {
   switch (operation) {
     case 'analyze':
       return { operation, policy: {} };
@@ -133,7 +148,14 @@ function policy({ operation, conflictMarkerSize }: CoreOperationRequest): Operat
     case 'merge2':
       return {
         operation,
-        policy: { directional_merge: 'template-into-current', render_policy: 'source-preserving' }
+        policy: {
+          directional_merge: 'template-into-current',
+          render_policy: 'source-preserving',
+          ...(preference === undefined ? {} : { preference }),
+          ...(addTemplateOnlyNodes === undefined
+            ? {}
+            : { add_template_only_nodes: addTemplateOnlyNodes })
+        }
       };
     case 'merge3':
       return {

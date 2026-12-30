@@ -1,10 +1,10 @@
 import { parseDocument } from 'yaml';
 import {
-  coreBinding,
-  coreParseLimits,
+  mergeCoreTemplate,
   type ConformanceFamilyPlanContext,
   type ConformanceFeatureProfileView,
   type Diagnostic,
+  type DirectionalMergeOptions,
   type FamilyFeatureProfile,
   type MergeResult,
   type ParseResult,
@@ -332,7 +332,8 @@ export function mergeYaml(
   templateSource: string,
   destinationSource: string,
   dialect: YamlDialect,
-  backend?: YamlBackend
+  backend?: YamlBackend,
+  options?: DirectionalMergeOptions
 ): MergeResult<string> {
   const template = parseYaml(templateSource, dialect, backend);
   if (!template.ok || !template.analysis) {
@@ -352,41 +353,38 @@ export function mergeYaml(
     };
   }
 
-  return mergeYamlTemplateWithCore(templateSource, destinationSource);
+  return mergeYamlTemplateWithCore(templateSource, destinationSource, options);
 }
 
 /**
  * Template-into-destination merge rendered by structuredmerge-core
- * (yaml-merge on tree-sitter-language-pack). Callers validate inputs with
- * their own parser first; the kernel owns matching and rendering.
+ * (`kernel.yaml.document` on tree-sitter-language-pack). Callers validate inputs
+ * with their own parser first; the kernel owns matching and rendering.
  */
 export function mergeYamlTemplateWithCore(
   templateSource: string,
-  destinationSource: string
+  destinationSource: string,
+  options?: DirectionalMergeOptions
 ): MergeResult<string> {
-  const result = coreBinding().mergeYamlTemplate(
-    templateSource,
-    destinationSource,
-    coreParseLimits
+  return mergeCoreTemplate(
+    {
+      family: 'yaml',
+      providerId: 'kernel.yaml.document',
+      dialect: 'yaml',
+      parserLanguage: 'yaml',
+      sources: { incoming: templateSource, current: destinationSource },
+      ...options
+    },
+    destinationPreferredArrayPolicy
   );
-  return {
-    ok: result.ok,
-    diagnostics: result.diagnostics.map((diagnostic) => ({
-      severity: diagnostic.severity as Diagnostic['severity'],
-      category: diagnostic.category as Diagnostic['category'],
-      message: diagnostic.message,
-      ...(diagnostic.path ? { path: diagnostic.path } : {})
-    })),
-    ...(result.output === undefined || result.output === null ? {} : { output: result.output }),
-    policies: result.policies as PolicyReference[]
-  };
 }
 
 export function mergeYamlWithParser(
   templateSource: string,
   destinationSource: string,
   dialect: YamlDialect,
-  parser: (source: string, dialect: YamlDialect) => ParseResult<YamlAnalysis>
+  parser: (source: string, dialect: YamlDialect) => ParseResult<YamlAnalysis>,
+  options?: DirectionalMergeOptions
 ): MergeResult<string> {
   const template = parser(templateSource, dialect);
   if (!template.ok || !template.analysis) {
@@ -406,5 +404,5 @@ export function mergeYamlWithParser(
     };
   }
 
-  return mergeYamlTemplateWithCore(templateSource, destinationSource);
+  return mergeYamlTemplateWithCore(templateSource, destinationSource, options);
 }

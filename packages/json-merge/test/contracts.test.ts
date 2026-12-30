@@ -130,4 +130,22 @@ describe('json-merge', () => {
       { path: '/alpha', ownerKind: 'member', matchKey: 'alpha' }
     ]);
   });
+
+  it('honors preference and addTemplateOnlyNodes options', () => {
+    const template = '{\n  "host": "template.local",\n  "extra": true\n}\n';
+    const destination = '{\n  "host": "dest.local"\n}\n';
+
+    const templateWins = mergeJson(template, destination, 'json', {
+      preference: 'template'
+    });
+    expect(templateWins.ok).toBe(true);
+    expect(templateWins.output).toBe('{\n  "host": "template.local",\n  "extra": true\n}\n');
+
+    const noAdditions = mergeJson(template, destination, 'json', {
+      preference: 'destination',
+      addTemplateOnlyNodes: false
+    });
+    expect(noAdditions.ok).toBe(true);
+    expect(noAdditions.output).toBe('{\n  "host": "dest.local"\n}\n');
+  });
 });
