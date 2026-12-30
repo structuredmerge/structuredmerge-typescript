@@ -3,6 +3,7 @@ import { registerBackend, type BackendReference } from '@structuredmerge/tree-ha
 import type {
   ConformanceFamilyPlanContext,
   Diagnostic,
+  DirectionalMergeOptions,
   MergeResult,
   ParseResult
 } from '@structuredmerge/ast-merge';
@@ -89,7 +90,8 @@ export function mergeYaml(
   templateSource: string,
   destinationSource: string,
   dialect: YamlDialect,
-  backend?: string
+  backend?: string,
+  options?: DirectionalMergeOptions
 ): MergeResult<string> {
   const requested = backend ?? 'js-yaml';
   if (requested !== 'js-yaml') {
@@ -100,7 +102,7 @@ export function mergeYaml(
     };
   }
 
-  return mergeYamlWithParser(templateSource, destinationSource, dialect, parseYaml);
+  return mergeYamlWithParser(templateSource, destinationSource, dialect, parseYaml, options);
 }
 
 export const matchYamlOwners = matchYamlOwnersWithSubstrate;
