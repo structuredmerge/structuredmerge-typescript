@@ -65,7 +65,7 @@ describe('yaml-merge', () => {
     expect(result.unmatchedDestination).toEqual(['/extra']);
   });
 
-  it('merges mappings recursively and adds template-only sequence items', () => {
+  it('merges mappings recursively and keeps contested destination sequence items', () => {
     const result = mergeYaml(
       'title: Structured Merge\npackage:\n  name: structuredmerge\n  tags:\n    - template\n  version: 0.1.0\n  meta:\n    enabled: false\n',
       'package:\n  tags:\n    - destination\n  version: 0.2.0\n  meta:\n    authors:\n      - pb\n    release: true\n',
@@ -75,7 +75,7 @@ describe('yaml-merge', () => {
     expect(result.ok).toBe(true);
     expect(result.output).toBe(
       // Plain scalars stay plain, as in shared fixture yaml/slice-99-merge.
-      'title: Structured Merge\npackage:\n  name: structuredmerge\n  tags:\n    - template\n    - destination\n  version: 0.2.0\n  meta:\n    enabled: false\n    authors:\n      - pb\n    release: true\n'
+      'title: Structured Merge\npackage:\n  name: structuredmerge\n  tags:\n    - destination\n  version: 0.2.0\n  meta:\n    enabled: false\n    authors:\n      - pb\n    release: true\n'
     );
     expect(result.policies).toEqual([{ surface: 'array', name: 'destination_preferred_array' }]);
   });
